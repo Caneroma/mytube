@@ -1,0 +1,217 @@
+import { supabase } from '../lib/supabase.js';
+
+export const getAllVideos = async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('videos')
+      .select('*, users(*)')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.warn('Join query warning, attempting fallback plain select:', error.message);
+      const { data: plainData, error: plainErr } = await supabase
+        .from('videos')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (plainErr) throw plainErr;
+      return res.json(plainData || []);
+    }
+
+    res.json(data || []);
+  } catch (error) {
+    console.error('getAllVideos error:', error);
+    res.status(500).json({ error: error.message || 'Failed to fetch videos' });
+  }
+};
+
+export const getVideoById = async (req, res) => {
+  try {
+    let { data: video, error } = await supabase
+      .from('videos')
+      .select('*, users(*)')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('getVideoById join warning, fallback:', error.message);
+      const { data: plainVideo, error: plainErr } = await supabase
+        .from('videos')
+        .select('*')
+        .eq('id', req.params.id)
+        .maybeSingle();
+      
+      if (plainErr) throw plainErr;
+      video = plainVideo;
+    }
+
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+
+    // Get likes count safely
+    let likesCount = 0;
+    try {
+      const { count } = await supabase
+        .from('likes')
+        .select('*', { count: 'exact', head: true })
+        .eq('video_id', req.params.id);
+      likesCount = count || 0;
+    } catch (e) {
+      console.warn('Likes count fetch warning:', e.message);
+    }
+
+    // Get related videos safely
+    let related = [];
+    try {
+      const { data: relData } = await supabase
+        .from('videos')
+        .select('*, users(*)')
+        .neq('id', req.params.id)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      related = relData || [];
+    } catch (e) {
+      const { data: plainRel } = await supabase
+        .from('videos')
+        .select('*')
+        .neq('id', req.params.id)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      related = plainRel || [];
+    }
+
+    res.json({ video: { ...video, likes_count: likesCount }, related });
+  } catch (error) {
+    console.error('getVideoById error:', error);
+    res.status(500).json({ error: error.message || 'Failed to fetch video' });
+  }
+};
+
+export const uploadVideo = async (req, res) => {
+  try {
+    const { title, description } = req.body;
+    const videoFile = req.files && req.files['video'] ? req.files['video'][0] : null;
+    const thumbnailFile = req.files && req.files['thumbnail'] ? req.files['thumbnail'][0] : null;
+
+    if (!videoFile) {
+      return res.status(400).json({ error: 'Video file is required' });
+    }
+
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id')
+      .eq('firebase_uid', req.firebaseUid)
+      .maybeSingle();
+
+    if (userError || !user) {
+      return res.status(404).json({ error: 'User not found in database. Please sign in again.' });
+    }
+
+    const filepath = 'uploads/' + videoFile.filename;
+    const thumbnail_path = thumbnailFile ? 'uploads/' + thumbnailFile.filename : null;
+
+    const { data, error } = await supabase
+      .from('videos')
+      .insert([{
+        title: title || 'Untitled Video',
+        description: description || '',
+        filename: videoFile.originalname,
+        filepath,
+        thumbnail_path,
+        file_size: videoFile.size,
+        uploader_id: user.id
+      }])
+      .select()
+      .maybeSingle();
+
+    if (error) throw error;
+    res.status(201).json(data);
+  } catch (error) {
+    console.error('uploadVideo error:', error);
+    res.status(500).json({ error: error.message || 'Failed to upload video' });
+  }
+};
+
+export const getChannelVideos = async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('videos')
+      .select('*, users(*)')
+      .eq('uploader_id', req.params.userId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      const { data: plainData, error: plainErr } = await supabase
+        .from('videos')
+        .select('*')
+        .eq('uploader_id', req.params.userId)
+        .order('created_at', { ascending: false });
+      if (plainErr) throw plainErr;
+      return res.json(plainData || []);
+    }
+
+    res.json(data || []);
+  } catch (error) {
+    console.error('getChannelVideos error:', error);
+    res.status(500).json({ error: error.message || 'Failed to fetch channel videos' });
+  }
+};
+
+export const searchVideos = async (req, res) => {
+  try {
+    const { q } = req.query;
+    if (!q) return res.json([]);
+
+    const { data, error } = await supabase
+      .from('videos')
+      .select('*, users(*)')
+      .ilike('title', `%${q}%`)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      const { data: plainData, error: plainErr } = await supabase
+        .from('videos')
+        .select('*')
+        .ilike('title', `%${q}%`)
+        .order('created_at', { ascending: false });
+      if (plainErr) throw plainErr;
+      return res.json(plainData || []);
+    }
+
+    res.json(data || []);
+  } catch (error) {
+    console.error('searchVideos error:', error);
+    res.status(500).json({ error: error.message || 'Failed to search videos' });
+  }
+};
+
+export const deleteVideo = async (req, res) => {
+  try {
+    const { data: user } = await supabase
+      .from('users')
+      .select('id')
+      .eq('firebase_uid', req.firebaseUid)
+      .maybeSingle();
+
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const { data: video } = await supabase
+      .from('videos')
+      .select('*')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    if (video.uploader_id !== user.id) return res.status(403).json({ error: 'Unauthorized to delete this video' });
+
+    const { error } = await supabase
+      .from('videos')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) throw error;
+    res.json({ message: 'Video deleted' });
+  } catch (error) {
+    console.error('deleteVideo error:', error);
+    res.status(500).json({ error: error.message || 'Failed to delete video' });
+  }
+};
