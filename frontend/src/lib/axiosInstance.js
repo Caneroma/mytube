@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { auth } from './firebase';
 
 const axiosInstance = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
@@ -7,8 +8,7 @@ const axiosInstance = axios.create({
 // Add Firebase ID token to every request automatically
 axiosInstance.interceptors.request.use(async (config) => {
   try {
-    const { auth } = await import('./firebase');
-    const user = auth.currentUser;
+    const user = auth?.currentUser;
     if (user) {
       const token = await user.getIdToken();
       config.headers.Authorization = `Bearer ${token}`;
