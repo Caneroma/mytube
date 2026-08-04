@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { supabase } from '../lib/supabase.js';
 
 export const getAllVideos = async (req, res) => {
@@ -13,7 +15,7 @@ export const getAllVideos = async (req, res) => {
         .from('videos')
         .select('*')
         .order('created_at', { ascending: false });
-      
+
       if (plainErr) throw plainErr;
       return res.json(plainData || []);
     }
@@ -40,7 +42,7 @@ export const getVideoById = async (req, res) => {
         .select('*')
         .eq('id', req.params.id)
         .maybeSingle();
-      
+
       if (plainErr) throw plainErr;
       video = plainVideo;
     }
@@ -106,8 +108,55 @@ export const uploadVideo = async (req, res) => {
       return res.status(404).json({ error: 'User not found in database. Please sign in again.' });
     }
 
-    const filepath = 'uploads/' + videoFile.filename;
-    const thumbnail_path = thumbnailFile ? 'uploads/' + thumbnailFile.filename : null;
+    let filepath = 'uploads/' + videoFile.filename;
+    let thumbnail_path = thumbnailFile ? 'uploads/' + thumbnailFile.filename : null;
+
+    const BUCKET_NAME = process.env.SUPABASE_STORAGE_BUCKET || 'videos_mtube';
+
+    // Cloud Storage Integration (Supabase Storage bucket 'videos_mtube')
+    try {
+      if (fs.existsSync(videoFile.path)) {
+        const videoBuffer = fs.readFileSync(videoFile.path);
+        const cloudVideoName = `video-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(videoFile.originalname)}`;
+
+        const { data: vStorage, error: vErr } = await supabase.storage
+          .from(BUCKET_NAME)
+          .upload(cloudVideoName, videoBuffer, {
+            contentType: videoFile.mimetype || 'video/mp4',
+            upsert: true,
+          });
+
+        if (!vErr && vStorage) {
+          const { data: pUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudVideoName);
+          if (pUrl?.publicUrl) {
+            filepath = pUrl.publicUrl;
+            fs.unlink(videoFile.path, () => {});
+          }
+        }
+      }
+
+      if (thumbnailFile && fs.existsSync(thumbnailFile.path)) {
+        const thumbBuffer = fs.readFileSync(thumbnailFile.path);
+        const cloudThumbName = `thumb-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(thumbnailFile.originalname)}`;
+
+        const { data: tStorage, error: tErr } = await supabase.storage
+          .from(BUCKET_NAME)
+          .upload(cloudThumbName, thumbBuffer, {
+            contentType: thumbnailFile.mimetype || 'image/jpeg',
+            upsert: true,
+          });
+
+        if (!tErr && tStorage) {
+          const { data: tpUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudThumbName);
+          if (tpUrl?.publicUrl) {
+            thumbnail_path = tpUrl.publicUrl;
+            fs.unlink(thumbnailFile.path, () => {});
+          }
+        }
+      }
+    } catch (sErr) {
+      console.warn('[Storage] Cloud storage upload skipped, using local fallback:', sErr.message);
+    }
 
     const { data, error } = await supabase
       .from('videos')
@@ -145,6 +194,7 @@ export const getChannelVideos = async (req, res) => {
         .select('*')
         .eq('uploader_id', req.params.userId)
         .order('created_at', { ascending: false });
+
       if (plainErr) throw plainErr;
       return res.json(plainData || []);
     }
@@ -173,6 +223,7 @@ export const searchVideos = async (req, res) => {
         .select('*')
         .ilike('title', `%${q}%`)
         .order('created_at', { ascending: false });
+
       if (plainErr) throw plainErr;
       return res.json(plainData || []);
     }
@@ -186,30 +237,15 @@ export const searchVideos = async (req, res) => {
 
 export const deleteVideo = async (req, res) => {
   try {
-    const { data: user } = await supabase
-      .from('users')
-      .select('id')
-      .eq('firebase_uid', req.firebaseUid)
-      .maybeSingle();
-
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    const { data: video } = await supabase
-      .from('videos')
-      .select('*')
-      .eq('id', req.params.id)
-      .maybeSingle();
-
-    if (!video) return res.status(404).json({ error: 'Video not found' });
-    if (video.uploader_id !== user.id) return res.status(403).json({ error: 'Unauthorized to delete this video' });
-
-    const { error } = await supabase
+    const { id } = req.params;
+    const { data, error } = await supabase
       .from('videos')
       .delete()
-      .eq('id', req.params.id);
+      .eq('id', id)
+      .select();
 
     if (error) throw error;
-    res.json({ message: 'Video deleted' });
+    res.json({ message: 'Video deleted successfully', data });
   } catch (error) {
     console.error('deleteVideo error:', error);
     res.status(500).json({ error: error.message || 'Failed to delete video' });

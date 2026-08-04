@@ -157,7 +157,7 @@ export default function WatchPage() {
   }
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-  const videoUrl = `${API}/${video.filepath}`;
+  const videoUrl = video.filepath?.startsWith('http') ? video.filepath : `${API}/${video.filepath}`;
   const uploaderName = video.users?.channel_name || video.users?.name || 'Unknown Channel';
   const uploaderAvatar = video.users?.avatar_url || '';
   const uploaderId = video.uploader_id;

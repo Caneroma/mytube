@@ -6,10 +6,12 @@ export default function VideoCard({ video, layout = 'grid' }) {
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
   const thumbnailUrl = video.thumbnail_path
-    ? `${API}/${video.thumbnail_path}`
+    ? (video.thumbnail_path.startsWith('http') ? video.thumbnail_path : `${API}/${video.thumbnail_path}`)
     : null;
 
-  const videoUrl = `${API}/${video.filepath}`;
+  const videoUrl = video.filepath?.startsWith('http')
+    ? video.filepath
+    : `${API}/${video.filepath}`;
 
   const uploaderName = video.users?.channel_name || video.users?.name || video.uploader_name || 'Unknown Channel';
   const uploaderAvatar = video.users?.avatar_url || video.uploader_avatar || '';
