@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { ThumbsUp, Bookmark, Share2, Download } from 'lucide-react';
+import { ThumbsUp, Bookmark, Share2, Download, Users } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import Link from 'next/link';
+
 
 import Layout from '../../components/Layout';
 import Comments from '../../components/Comments';
@@ -118,6 +119,21 @@ export default function WatchPage() {
     }
   };
 
+  const handleCreateWatchParty = async () => {
+    try {
+      const res = await axiosInstance.post('/api/watch-parties', { videoId: id });
+      if (res.data && res.data.id) {
+        router.push(`/watch-party/${res.data.id}`);
+      }
+    } catch (err) {
+      console.warn('Failed to create watch party on backend, redirecting with temporary session ID:', err);
+      // Fallback for seamless demo
+      const fallbackId = 'wp-' + Date.now();
+      router.push(`/watch-party/${fallbackId}`);
+    }
+  };
+
+
   if (loading) {
     return (
       <Layout fullWidth>
@@ -173,6 +189,27 @@ export default function WatchPage() {
               autoPlay
               playsInline
               preload="auto"
+              onLoadedMetadata={(e) => {
+                try {
+                  const saved = localStorage.getItem('mytube_video_volume') ?? localStorage.getItem('watch_party_video_volume');
+                  if (saved !== null) e.target.volume = Math.max(0, Math.min(100, Number(saved))) / 100;
+                } catch {}
+              }}
+              onPlay={(e) => {
+                try {
+                  const saved = localStorage.getItem('mytube_video_volume') ?? localStorage.getItem('watch_party_video_volume');
+                  if (saved !== null) e.target.volume = Math.max(0, Math.min(100, Number(saved))) / 100;
+                } catch {}
+              }}
+              onVolumeChange={(e) => {
+                try {
+                  if (!e.target.muted) {
+                    const vol = Math.round(e.target.volume * 100);
+                    localStorage.setItem('mytube_video_volume', vol);
+                    localStorage.setItem('watch_party_video_volume', vol);
+                  }
+                } catch {}
+              }}
               className="w-full h-full object-contain bg-black"
             />
           </div>
@@ -234,10 +271,20 @@ export default function WatchPage() {
                 </button>
               </div>
               
+              {/* Watch Party Button */}
+              <button 
+                onClick={handleCreateWatchParty}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full font-medium text-sm shrink-0 transition-colors shadow-sm"
+              >
+                <Users className="w-4 h-4" />
+                <span>Watch Party</span>
+              </button>
+
               <button className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-full font-medium text-sm text-gray-900 shrink-0 transition-colors">
                 <Share2 className="w-4 h-4" />
                 Share
               </button>
+
               
               <button 
                 onClick={handleWatchLater}

@@ -70,6 +70,17 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   UNIQUE(subscriber_id, channel_id)
 );
 
+-- Watch Party Sessions table
+CREATE TABLE IF NOT EXISTS watch_parties (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invite_code TEXT UNIQUE NOT NULL,
+  video_id UUID REFERENCES videos(id) ON DELETE CASCADE,
+  host_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Migrations (in case tables already exist in Supabase)
 ALTER TABLE comments ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES comments(id) ON DELETE CASCADE;
 ALTER TABLE comments ADD COLUMN IF NOT EXISTS hearted_by_owner BOOLEAN DEFAULT FALSE;
+

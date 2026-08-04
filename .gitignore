@@ -27,5 +27,4 @@ dist/
 build/
 
 # Reference & Knowledge Transfer Documents
-KNOWLEDGE_TRANSFER.md
-REFERENCE.md
+/docs

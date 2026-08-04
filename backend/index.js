@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
+import http from 'http';
 import { fileURLToPath } from 'url';
 
 import authRoutes from './routes/auth.js';
@@ -12,6 +13,8 @@ import historyRoutes from './routes/history.js';
 import commentRoutes from './routes/comments.js';
 import userRoutes from './routes/users.js';
 import subscriptionRoutes from './routes/subscriptions.js';
+import watchPartyRoutes from './routes/watchParty.js';
+import { setupSocketIO } from './socket.js';
 
 dotenv.config();
 
@@ -42,6 +45,7 @@ app.use('/api/history', historyRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/watch-parties', watchPartyRoutes);
 
 // Health check
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
@@ -53,6 +57,11 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: err.message || 'Internal Server Error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`MyTube backend running on http://localhost:${PORT}`);
+// Create HTTP server & attach Socket.io
+const server = http.createServer(app);
+setupSocketIO(server);
+
+server.listen(PORT, () => {
+  console.log(`MyTube backend & Socket.io running on http://localhost:${PORT}`);
 });
+
