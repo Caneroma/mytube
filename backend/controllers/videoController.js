@@ -126,7 +126,9 @@ export const uploadVideo = async (req, res) => {
             upsert: true,
           });
 
-        if (!vErr && vStorage) {
+        if (vErr) {
+          console.warn('[Supabase Storage Video Upload Error]:', vErr.message);
+        } else if (vStorage) {
           const { data: pUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudVideoName);
           if (pUrl?.publicUrl) {
             filepath = pUrl.publicUrl;
@@ -146,7 +148,9 @@ export const uploadVideo = async (req, res) => {
             upsert: true,
           });
 
-        if (!tErr && tStorage) {
+        if (tErr) {
+          console.warn('[Supabase Storage Thumbnail Upload Error]:', tErr.message);
+        } else if (tStorage) {
           const { data: tpUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudThumbName);
           if (tpUrl?.publicUrl) {
             thumbnail_path = tpUrl.publicUrl;

@@ -1,9 +1,20 @@
 import multer from 'multer';
 import path from 'path';
+import fs from 'fs';
+
+const uploadDir = 'uploads';
+
+// Ensure uploads directory exists on server startup & upload destination
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, 'uploads/');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname);
@@ -12,7 +23,6 @@ const storage = multer.diskStorage({
   },
 });
 
-// Multer v2: fileFilter must throw on rejection instead of cb(err)
 const fileFilter = (req, file, cb) => {
   if (file.mimetype.startsWith('video/') || file.mimetype.startsWith('image/')) {
     cb(null, true);
