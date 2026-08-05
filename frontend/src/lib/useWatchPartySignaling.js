@@ -46,7 +46,7 @@ export function useWatchPartySignaling(roomId, currentUser) {
           name: currentUser?.name || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Guest',
           avatar_url: currentUser?.avatar_url || currentUser?.photoURL || '',
           isMuted: true,
-          isVideoOff: false,
+          isVideoOff: true,
         },
       });
     });
@@ -139,7 +139,7 @@ export function useWatchPartySignaling(roomId, currentUser) {
             name: currentUser?.name || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Guest',
             avatarUrl: currentUser?.avatar_url || currentUser?.photoURL || '',
             isMuted: true,
-            isVideoOff: false,
+            isVideoOff: true,
             isScreenSharing: false,
             handRaised: false,
             joinedAt: new Date().toISOString(),

@@ -20,13 +20,14 @@ export default function ChatPanel({ messages = [], onSendMessage }) {
   };
 
   return (
-    <div className="w-full h-full bg-white flex flex-col">
+    <div className="w-full h-full bg-black/75 backdrop-blur-2xl flex flex-col text-white select-none">
 
       {/* Message list */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3.5">
         {messages.length === 0 ? (
-          <div className="h-full flex items-center justify-center">
-            <p className="text-[11px] text-gray-400 font-medium tracking-wide">No messages yet</p>
+          <div className="h-full flex flex-col items-center justify-center space-y-1">
+            <p className="text-xs text-white/70 font-semibold tracking-wide">No messages yet</p>
+            <p className="text-[11px] text-white/40">Be the first to say hi to the room!</p>
           </div>
         ) : (
           messages.map((msg) => {
@@ -35,33 +36,36 @@ export default function ChatPanel({ messages = [], onSendMessage }) {
               <div key={msg.id} className="group flex items-start space-x-2.5">
                 {/* Avatar */}
                 {msg.avatarUrl ? (
-                  <img src={msg.avatarUrl} alt={msg.senderName}
-                    className="w-7 h-7 object-cover border border-gray-200 shrink-0 mt-0.5"
-                    style={{ borderRadius: 3 }} />
+                  <img
+                    src={msg.avatarUrl}
+                    alt={msg.senderName}
+                    className="w-7 h-7 object-cover rounded-xl border border-white/20 shrink-0 mt-0.5"
+                  />
                 ) : (
-                  <div className="w-7 h-7 bg-gray-100 text-gray-700 text-[10px] font-bold flex items-center justify-center border border-gray-200 shrink-0 mt-0.5"
-                    style={{ borderRadius: 3 }}>
+                  <div
+                    className="w-7 h-7 bg-white/10 text-white font-bold text-[11px] flex items-center justify-center rounded-xl border border-white/20 shrink-0 mt-0.5"
+                  >
                     {(msg.senderName || 'G').charAt(0).toUpperCase()}
                   </div>
                 )}
 
                 {/* Content */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline space-x-2">
-                    <span className="text-[11px] font-bold text-gray-900">{msg.senderName}</span>
-                    <span className="text-[10px] text-gray-400 font-mono">{msg.timestamp}</span>
+                <div className="flex-1 min-w-0 bg-black/40 backdrop-blur-md border border-white/10 p-2.5 rounded-2xl">
+                  <div className="flex items-baseline justify-between space-x-2">
+                    <span className="text-xs font-bold text-white truncate">{msg.senderName}</span>
+                    <span className="text-[10px] text-white/50 font-mono shrink-0">{msg.timestamp}</span>
                   </div>
-                  <p className="text-[12px] text-gray-700 mt-0.5 leading-relaxed break-words">{msg.text}</p>
+                  <p className="text-xs text-white/90 mt-1 leading-relaxed break-words font-medium">{msg.text}</p>
                 </div>
 
                 {/* Like */}
                 <button
-                  onClick={() => setLiked(p => ({ ...p, [msg.id]: !p[msg.id] }))}
-                  className={`shrink-0 mt-0.5 transition-colors ${
-                    isLiked ? 'text-red-600' : 'text-gray-200 opacity-0 group-hover:opacity-100 hover:text-gray-400'
+                  onClick={() => setLiked((p) => ({ ...p, [msg.id]: !p[msg.id] }))}
+                  className={`shrink-0 mt-2 transition-all ${
+                    isLiked ? 'text-red-600 scale-110' : 'text-white/30 opacity-0 group-hover:opacity-100 hover:text-red-500'
                   }`}
                 >
-                  <Heart size={13} className={isLiked ? 'fill-red-600' : ''} />
+                  <Heart size={14} className={isLiked ? 'fill-red-600' : ''} />
                 </button>
               </div>
             );
@@ -71,13 +75,12 @@ export default function ChatPanel({ messages = [], onSendMessage }) {
       </div>
 
       {/* Quick reactions */}
-      <div className="flex items-center space-x-1.5 px-4 py-2 border-t border-gray-100 overflow-x-auto">
-        {quickPills.map(pill => (
+      <div className="flex items-center space-x-1.5 px-4 py-2 border-t border-white/10 bg-black/30 overflow-x-auto scrollbar-none">
+        {quickPills.map((pill) => (
           <button
             key={pill}
             onClick={() => onSendMessage(pill)}
-            className="shrink-0 px-2.5 py-1 text-[11px] font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 transition-colors whitespace-nowrap"
-            style={{ borderRadius: 4 }}
+            className="shrink-0 px-2.5 py-1 text-xs font-semibold text-white/80 bg-black/50 hover:bg-red-600/30 hover:border-red-600 border border-white/15 rounded-xl transition-all whitespace-nowrap active:scale-95"
           >
             {pill}
           </button>
@@ -87,21 +90,19 @@ export default function ChatPanel({ messages = [], onSendMessage }) {
       {/* Input */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center space-x-2 px-3 py-3 border-t border-gray-200"
+        className="flex items-center space-x-2 px-3 py-3 border-t border-white/15 bg-black/60 backdrop-blur-xl"
       >
         <input
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Say something..."
-          className="flex-1 bg-gray-50 border border-gray-200 px-3 py-2 text-xs text-gray-800 focus:outline-none focus:border-gray-400 focus:bg-white transition-all"
-          style={{ borderRadius: 4 }}
+          placeholder="Say something to the party..."
+          className="flex-1 bg-black/50 border border-white/20 px-3.5 py-2 text-xs text-white placeholder-white/50 focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 rounded-xl transition-all"
         />
         <button
           type="submit"
           disabled={!text.trim()}
-          className="w-8 h-8 flex items-center justify-center bg-red-600 hover:bg-red-700 disabled:bg-gray-200 text-white transition-colors shrink-0"
-          style={{ borderRadius: 4 }}
+          className="w-8 h-8 flex items-center justify-center bg-red-600 hover:bg-red-700 disabled:bg-white/10 disabled:text-white/30 text-white rounded-xl shadow-md transition-all shrink-0 active:scale-95"
         >
           <Send size={13} />
         </button>

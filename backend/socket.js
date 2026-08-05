@@ -30,8 +30,8 @@ export function setupSocketIO(server) {
         socketId: socket.id,
         name: user?.name || user?.displayName || user?.email?.split('@')[0] || `Guest-${socket.id.substring(0, 4)}`,
         avatarUrl: user?.avatar_url || user?.photoURL || '',
-        isMuted: true,
-        isVideoOff: false,
+        isMuted: user?.isMuted !== undefined ? user.isMuted : true,
+        isVideoOff: user?.isVideoOff !== undefined ? user.isVideoOff : true,
         isScreenSharing: false,
 
         handRaised: false,

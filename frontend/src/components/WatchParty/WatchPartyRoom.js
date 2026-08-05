@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { Users, MessageSquare, ChevronRight, Tv, Search } from 'lucide-react';
-import VideoCallGrid from './VideoCallGrid';
+import { Users, MessageSquare, ChevronRight, Tv, Search, Maximize2, Minimize2, Volume2, VolumeX, Play, Pause } from 'lucide-react';
+import ParticipantTile from './ParticipantTile';
 import ControlDock from './ControlDock';
 import ChatPanel from './ChatPanel';
 import ChangeVideoModal from './ChangeVideoModal';
@@ -21,22 +21,121 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
   // This prevents remount/reload of the main video when switching views
   const playerRef         = useRef(null); // main video (movie)
   const focusStreamRef    = useRef(null); // focused participant stream
+  const mainCanvasRef     = useRef(null); // main canvas container for custom UI fullscreen
 
-  const [activeDrawer, setActiveDrawer] = useState('people');
+  const [activeDrawer, setActiveDrawer] = useState(null);
 
   // null = watching main video; string = socketId/userId of peer being watched
-  const [focusedStreamPeerId, setFocusedStreamPeerId] = useState(null);
+  const [focusedStreamPeerId, setFocusedStreamPeerId] = useState(null);  // Persistent & Resizable Drawer Width
+  const DRAWER_WIDTH_KEY = 'watch_party_drawer_width';
+  const [drawerWidth, setDrawerWidth] = useState(() => {
+    if (typeof window === 'undefined') return 360;
+    try {
+      const saved = localStorage.getItem(DRAWER_WIDTH_KEY);
+      return saved ? Math.max(260, Math.min(650, Number(saved))) : 360;
+    } catch { return 360; }
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const isResizingRef = useRef(false);
+  const drawerWidthRef = useRef(drawerWidth);
+  useEffect(() => { drawerWidthRef.current = drawerWidth; }, [drawerWidth]);
 
-  // Restore persisted video volume on mount
-  const VIDEO_VOL_KEY = 'watch_party_video_volume';
-  useEffect(() => {
-    const saved = typeof window !== 'undefined' ? Number(localStorage.getItem(VIDEO_VOL_KEY) ?? 100) : 100;
-    if (playerRef.current) playerRef.current.volume = saved / 100;
-  }, []);
+  const handleMouseDownResize = (e) => {
+    e.preventDefault();
+    isResizingRef.current = true;
+    setIsResizing(true);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
 
-  const handleVideoVolumeChange = useCallback((val) => {
-    if (playerRef.current) playerRef.current.volume = val / 100;
-  }, []);
+    let rafId = null;
+
+    const handleMouseMove = (moveEvent) => {
+      if (!isResizingRef.current) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        // Allow width to shrink down to 100px during drag for snap-to-close visual feedback
+        const newWidth = Math.max(100, Math.min(680, window.innerWidth - moveEvent.clientX));
+        setDrawerWidth(newWidth);
+      });
+    };
+
+    const handleMouseUp = () => {
+      isResizingRef.current = false;
+      setIsResizing(false);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+
+      const finalWidth = drawerWidthRef.current;
+      // Auto-close threshold: if dragged narrower than 180px, snap close!
+      if (finalWidth < 180) {
+        setActiveDrawer(null);
+        try {
+          const saved = localStorage.getItem(DRAWER_WIDTH_KEY);
+          if (!saved || Number(saved) < 220) {
+            localStorage.setItem(DRAWER_WIDTH_KEY, 360);
+          }
+        } catch {}
+      } else {
+        try {
+          localStorage.setItem(DRAWER_WIDTH_KEY, finalWidth);
+        } catch {}
+      }
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
+
+  // Per-stream persistent volume levels
+  const MAIN_VOL_KEY = 'watch_party_main_video_vol';
+  const FOCUS_VOL_KEY = 'watch_party_focused_stream_vol';
+
+  const [mainVideoVol, setMainVideoVol] = useState(() => {
+    if (typeof window === 'undefined') return 100;
+    try {
+      const saved = localStorage.getItem(MAIN_VOL_KEY) ?? localStorage.getItem('watch_party_video_volume');
+      return saved !== null ? Number(saved) : 100;
+    } catch { return 100; }
+  });
+
+  const [focusedStreamVol, setFocusedStreamVol] = useState(() => {
+    if (typeof window === 'undefined') return 100;
+    try {
+      const saved = localStorage.getItem(FOCUS_VOL_KEY);
+      return saved !== null ? Number(saved) : 100;
+    } catch { return 100; }
+  });
+
+  // Custom Media Player State
+  const [playerCurrentTime, setPlayerCurrentTime] = useState(0);
+  const [playerDuration, setPlayerDuration]       = useState(0);
+  const [isPlaying, setIsPlaying]                 = useState(false);
+
+  const formatVideoTime = (seconds) => {
+    if (!seconds || isNaN(seconds)) return '0:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const handleTogglePlayPause = () => {
+    if (!isHost || !playerRef.current) return;
+    if (playerRef.current.paused) {
+      playerRef.current.play().catch(console.error);
+    } else {
+      playerRef.current.pause();
+    }
+  };
+
+  const handleSeekChange = (newTime) => {
+    if (!isHost || !playerRef.current) return;
+    playerRef.current.currentTime = newTime;
+    setPlayerCurrentTime(newTime);
+    handleHostSeek();
+  };
 
   const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
   const previousMessageCountRef = useRef(0);
@@ -151,13 +250,19 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
   // Recording
   const { isRecording, recordedTime, toggleRecording } = useSessionRecorder();
 
-  // Mouse inactivity
-  const handleUserActivity = () => {
+  // Mouse inactivity & left screen edge proximity detection
+  const [isNearLeftEdge, setIsNearLeftEdge] = useState(false);
+
+  const handleUserActivity = (e) => {
     setShowOverlays(true);
+    if (e && typeof e.clientX === 'number') {
+      setIsNearLeftEdge(e.clientX <= 140);
+    }
     clearTimeout(mouseTimerRef.current);
     mouseTimerRef.current = setTimeout(() => {
       if (!activeDrawerRef.current) setShowOverlays(false);
-    }, 3500);
+      setIsNearLeftEdge(false);
+    }, 2000);
   };
 
   useEffect(() => {
@@ -296,6 +401,16 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
 
   const isFocused = Boolean(focusedStreamPeerId && focusedStream);
 
+  const handleCanvasClick = (e) => {
+    if (!isHost || isFocused || !playerRef.current) return;
+    if (e.target.closest('button, input, select, textarea, a, .pointer-events-auto')) return;
+    if (playerRef.current.paused) {
+      playerRef.current.play().catch(console.error);
+    } else {
+      playerRef.current.pause();
+    }
+  };
+
   return (
     <div
       onMouseMove={handleUserActivity}
@@ -307,50 +422,96 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
       </Head>
 
       {/* ── MAIN VIDEO CANVAS ── */}
-      <div className="flex-1 h-full relative bg-black flex items-center justify-center min-w-0">
+      <div
+        ref={mainCanvasRef}
+        onClick={handleCanvasClick}
+        className={`flex-1 h-full relative bg-black flex items-center justify-center min-w-0 ${
+          isHost && !isFocused ? 'cursor-pointer' : ''
+        }`}
+      >
 
-        {/* ─ Main movie player — controls restricted to Host only, hidden when focused on stream ─ */}
+        {/* ─ Main movie player — default controls completely disabled ─ */}
         <video
           ref={playerRef}
           src={videoUrl || undefined}
-          controls={isHost}
+          controls={false}
           playsInline
           preload="auto"
           onLoadedMetadata={(e) => {
-            try {
-              const saved = localStorage.getItem('mytube_video_volume') ?? localStorage.getItem(VIDEO_VOL_KEY);
-              if (saved !== null) e.target.volume = Math.max(0, Math.min(100, Number(saved))) / 100;
-            } catch {}
+            if (e.target.duration) setPlayerDuration(e.target.duration);
+            if (playerRef.current) playerRef.current.volume = mainVideoVol / 100;
           }}
-          onPlay={(e) => {
-            try {
-              const saved = localStorage.getItem('mytube_video_volume') ?? localStorage.getItem(VIDEO_VOL_KEY);
-              if (saved !== null) e.target.volume = Math.max(0, Math.min(100, Number(saved))) / 100;
-            } catch {}
+          onTimeUpdate={(e) => setPlayerCurrentTime(e.target.currentTime)}
+          onPlay={() => {
+            setIsPlaying(true);
             if (isHost) handleHostPlay();
           }}
           onPause={() => {
+            setIsPlaying(false);
             if (isHost) handleHostPause();
           }}
           onSeeked={() => {
             if (isHost) handleHostSeek();
           }}
-          onVolumeChange={(e) => {
-            try {
-              if (!e.target.muted) {
-                const vol = Math.round(e.target.volume * 100);
-                localStorage.setItem('mytube_video_volume', vol);
-                localStorage.setItem(VIDEO_VOL_KEY, vol);
-              }
-            } catch {}
-          }}
           className="w-full h-full object-contain absolute inset-0 transition-opacity duration-300"
           style={{
             opacity: isFocused ? 0 : 1,
-            pointerEvents: isFocused || !isHost ? 'none' : 'auto',
+            pointerEvents: isFocused ? 'none' : 'auto',
             zIndex: isFocused ? 0 : 1,
           }}
         />
+
+        {/* ── CUSTOM WATCH PARTY MEDIA PLAYER CONTROL BAR (MATCHED PROPORTIONS) ── */}
+        {!isFocused && videoUrl && (
+          <div
+            className="absolute bottom-4 left-16 sm:left-24 right-48 sm:right-64 z-30 pointer-events-auto flex items-center space-x-2 bg-black/75 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-300"
+            style={{
+              opacity: showOverlays || activeDrawer ? 1 : 0,
+              transform: `translateY(${showOverlays || activeDrawer ? 0 : 16}px)`,
+              pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
+            }}
+          >
+            {/* Play / Pause Toggle Button */}
+            <button
+              onClick={handleTogglePlayPause}
+              disabled={!isHost}
+              className={`p-1 rounded-lg transition-all shadow-md shrink-0 flex items-center justify-center ${
+                isHost
+                  ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer active:scale-95'
+                  : 'bg-white/10 text-white/50 cursor-not-allowed'
+              }`}
+              title={isHost ? (isPlaying ? 'Pause Video' : 'Play Video') : 'Playback controlled by Host'}
+            >
+              {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
+            </button>
+
+            {/* Time Display */}
+            <div className="font-mono text-[11px] font-semibold text-white/80 shrink-0 select-none">
+              <span>{formatVideoTime(playerCurrentTime)}</span>
+              <span className="text-white/40 mx-1">/</span>
+              <span className="text-white/60">{formatVideoTime(playerDuration)}</span>
+            </div>
+
+            <div className="w-px h-4 bg-white/20 shrink-0" />
+
+            {/* Custom Timeline Progress Bar */}
+            <div className="flex-1 relative flex items-center group">
+              <input
+                type="range"
+                min="0"
+                max={playerDuration || 100}
+                step="0.1"
+                value={playerCurrentTime}
+                disabled={!isHost}
+                onChange={(e) => handleSeekChange(Number(e.target.value))}
+                className="w-full h-1 appearance-none bg-white/20 rounded cursor-pointer accent-red-600 focus:outline-none transition-all group-hover:h-1.5"
+                style={{
+                  background: `linear-gradient(to right, #dc2626 ${(playerCurrentTime / (playerDuration || 1)) * 100}%, rgba(255,255,255,0.3) ${(playerCurrentTime / (playerDuration || 1)) * 100}%)`,
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {/* ─ Focused stream video — always in DOM, hidden when not watching stream ─ */}
         <video
@@ -361,6 +522,111 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           className="w-full h-full object-contain absolute inset-0 transition-opacity duration-300"
           style={{ opacity: isFocused ? 1 : 0, pointerEvents: isFocused ? 'auto' : 'none', zIndex: isFocused ? 1 : 0 }}
         />
+
+        {/* Bottom-Right Individual Stream Control Bar (Main Video Player) */}
+        {!isFocused && videoUrl && (
+          <div
+            className="absolute bottom-4 right-4 z-30 pointer-events-auto flex items-center space-x-2 bg-black/75 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-200"
+            style={{
+              opacity: showOverlays || activeDrawer ? 1 : 0,
+              pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
+            }}
+          >
+            {/* Main Video Volume Slider */}
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => {
+                  const next = mainVideoVol === 0 ? 80 : 0;
+                  setMainVideoVol(next);
+                  if (playerRef.current) playerRef.current.volume = next / 100;
+                }}
+                className="text-white/80 hover:text-white transition-colors"
+                title={mainVideoVol === 0 ? 'Unmute Video' : 'Mute Video'}
+              >
+                {mainVideoVol === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={mainVideoVol}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setMainVideoVol(val);
+                  if (playerRef.current) playerRef.current.volume = val / 100;
+                  try { localStorage.setItem(MAIN_VOL_KEY, val); } catch {}
+                }}
+                className="w-16 h-1 appearance-none cursor-pointer accent-red-600 bg-white/30 rounded"
+              />
+              <span className="font-mono text-[10px] text-white/80 w-6 text-right">{mainVideoVol}%</span>
+            </div>
+
+            <div className="w-px h-4 bg-white/20" />
+
+            {/* Fullscreen Button */}
+            <button
+              onClick={() => {
+                const target = mainCanvasRef.current || playerRef.current;
+                if (target) {
+                  if (document.fullscreenElement) {
+                    document.exitFullscreen().catch(() => {});
+                  } else {
+                    target.requestFullscreen().catch(() => {});
+                  }
+                }
+              }}
+              className="text-white/80 hover:text-white transition-colors p-1"
+              title="Toggle Fullscreen"
+            >
+              <Maximize2 size={15} />
+            </button>
+          </div>
+        )}
+
+        {/* Bottom-Right Individual Stream Control Bar (Focused Participant/Screen Share Stream) */}
+        {isFocused && (
+          <div className="absolute bottom-4 right-4 z-30 pointer-events-auto flex items-center space-x-2 bg-black/80 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-200">
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => {
+                  const next = focusedStreamVol === 0 ? 80 : 0;
+                  setFocusedStreamVol(next);
+                  if (focusStreamRef.current) focusStreamRef.current.volume = next / 100;
+                }}
+                className="text-white/80 hover:text-white transition-colors"
+                title={focusedStreamVol === 0 ? 'Unmute Stream' : 'Mute Stream'}
+              >
+                {focusedStreamVol === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={focusedStreamVol}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setFocusedStreamVol(val);
+                  if (focusStreamRef.current) focusStreamRef.current.volume = val / 100;
+                  try { localStorage.setItem(FOCUS_VOL_KEY, val); } catch {}
+                }}
+                className="w-16 h-1 appearance-none cursor-pointer accent-red-600 bg-white/30 rounded"
+              />
+              <span className="font-mono text-[10px] text-white/80 w-6 text-right">{focusedStreamVol}%</span>
+            </div>
+
+            <div className="w-px h-4 bg-white/20" />
+
+            {/* Minimize / Exit Stream View Button */}
+            <button
+              onClick={handleBackToVideo}
+              className="text-white/80 hover:text-white hover:text-red-400 transition-colors p-1 flex items-center space-x-1"
+              title="Minimize Stream / Return to Main Video"
+            >
+              <Minimize2 size={15} />
+              <span className="text-[10px] font-bold uppercase tracking-wider">Minimize</span>
+            </button>
+          </div>
+        )}
 
         {/* No video fallback */}
         {!videoUrl && !isFocused && (
@@ -443,100 +709,159 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           </div>
         </div>
 
-        {/* Control Dock */}
+        {/* Left Floating Control Dock — Only visible when hovering near left edge of screen */}
         <div
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 transition-all duration-300"
-          style={{
-            opacity: showOverlays || activeDrawer ? 1 : 0,
-            transform: `translateX(-50%) translateY(${showOverlays || activeDrawer ? 0 : 24}px)`,
-            pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
-          }}
+          className="fixed top-0 bottom-0 left-2 sm:left-4 z-50 flex items-center justify-start pointer-events-none"
+          onMouseEnter={() => setIsNearLeftEdge(true)}
         >
-          <ControlDock
-            isMuted={isMuted}
-            isVideoOff={isVideoOff}
-            isScreenSharing={isScreenSharing}
-            isRecording={isRecording}
-            recordedTime={recordedTime}
-            isHost={isHost}
-            participantCount={Math.max(1, participants.length)}
-            activeTab={activeDrawer}
-            hasUnreadMessages={hasUnreadMessages}
-            onToggleMute={toggleMute}
-            onToggleVideo={toggleVideo}
-            onToggleScreenShare={toggleScreenShare}
-            onSendReaction={sendReaction}
-            onToggleRecording={() => toggleRecording(localStream || screenStream, Object.values(remoteStreams))}
-            onSelectTab={handleSelectTab}
-            onLeaveCall={() => router.push(videoData?.id ? `/watch/${videoData.id}` : '/')}
-            onVideoVolumeChange={handleVideoVolumeChange}
-            onChangeVideo={() => setIsChangeVideoOpen(true)}
-          />
+          <div
+            className="pointer-events-auto transition-all duration-300 max-h-[88vh] flex flex-col justify-center origin-left scale-90 sm:scale-100"
+            style={{
+              opacity: isNearLeftEdge ? 1 : 0,
+              transform: `translateX(${isNearLeftEdge ? '0px' : '-24px'})`,
+              pointerEvents: isNearLeftEdge ? 'auto' : 'none',
+            }}
+          >
+            <ControlDock
+              isMuted={isMuted}
+              isVideoOff={isVideoOff}
+              isScreenSharing={isScreenSharing}
+              isRecording={isRecording}
+              recordedTime={recordedTime}
+              isHost={isHost}
+              participantCount={Math.max(1, participants.length)}
+              activeTab={activeDrawer}
+              hasUnreadMessages={hasUnreadMessages}
+              onToggleMute={toggleMute}
+              onToggleVideo={toggleVideo}
+              onToggleScreenShare={toggleScreenShare}
+              onSendReaction={sendReaction}
+              onToggleRecording={() => toggleRecording(localStream || screenStream, Object.values(remoteStreams))}
+              onSelectTab={handleSelectTab}
+              onLeaveCall={() => router.push(videoData?.id ? `/watch/${videoData.id}` : '/')}
+            />
+          </div>
         </div>
       </div>
 
-      {/* ── RIGHT DRAWER SIDEBAR ── */}
+      {/* ── RIGHT DRAWER SIDEBAR (PERSISTENT & RESIZABLE — GLASSMORPHISM THEME) ── */}
       <div
-        className={`h-full bg-white z-40 flex flex-col border-l border-gray-200 shadow-2xl transition-all duration-300 ${
-          activeDrawer ? 'w-80 sm:w-96' : 'w-0 border-l-0 overflow-hidden'
+        className={`h-full bg-black/85 backdrop-blur-2xl text-white z-40 flex flex-col border-l border-white/20 shadow-[0_0_50px_rgba(0,0,0,0.9)] ${
+          isResizing ? 'transition-none' : 'transition-all duration-300'
+        } relative ${
+          activeDrawer ? '' : 'w-0 border-l-0 overflow-hidden'
         }`}
+        style={{ width: activeDrawer ? drawerWidth : 0 }}
       >
+        {/* Left Drag Resizing Handle */}
+        {activeDrawer && (
+          <div
+            onMouseDown={handleMouseDownResize}
+            className="absolute top-0 bottom-0 -left-1 w-2.5 cursor-col-resize hover:bg-red-600/60 transition-colors z-50 group flex items-center justify-center"
+            title="Drag to resize sidebar"
+          >
+            <div className="w-1 h-8 bg-white/30 group-hover:bg-red-600 rounded-full transition-colors shadow" />
+          </div>
+        )}
         {activeDrawer && (
           <>
-            <div className="flex items-center border-b border-gray-100 shrink-0" style={{ height: 44 }}>
+            {/* Drawer Header Tabs */}
+            <div className="flex items-center border-b border-white/15 bg-black/60 shrink-0" style={{ height: 46 }}>
               <button
                 onClick={() => setActiveDrawer('people')}
-                className={`flex-1 h-full flex items-center justify-center space-x-1.5 text-[11px] font-bold tracking-wide transition-colors border-b-2 ${
+                className={`flex-1 h-full flex items-center justify-center space-x-2 text-[11px] font-bold tracking-wider transition-all border-b-2 ${
                   activeDrawer === 'people'
-                    ? 'border-red-600 text-red-600'
-                    : 'border-transparent text-gray-400 hover:text-gray-700'
+                    ? 'border-red-600 text-red-500 bg-white/5'
+                    : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
                 }`}
               >
-                <Users size={13} />
+                <Users size={14} />
                 <span>MEMBERS</span>
               </button>
 
               <button
                 onClick={() => { setActiveDrawer('chat'); setHasUnreadMessages(false); }}
-                className={`relative flex-1 h-full flex items-center justify-center space-x-1.5 text-[11px] font-bold tracking-wide transition-colors border-b-2 ${
+                className={`relative flex-1 h-full flex items-center justify-center space-x-2 text-[11px] font-bold tracking-wider transition-all border-b-2 ${
                   activeDrawer === 'chat'
-                    ? 'border-red-600 text-red-600'
-                    : 'border-transparent text-gray-400 hover:text-gray-700'
+                    ? 'border-red-600 text-red-500 bg-white/5'
+                    : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
                 }`}
               >
-                <MessageSquare size={13} />
+                <MessageSquare size={14} />
                 <span>CHAT</span>
                 {hasUnreadMessages && activeDrawer !== 'chat' && (
-                  <span className="absolute top-2.5 right-6 w-2 h-2 bg-red-600 rounded-full" />
+                  <span className="absolute top-3 right-5 w-2 h-2 bg-red-600 rounded-full animate-pulse shadow-sm" />
                 )}
               </button>
 
               <button
                 onClick={() => setActiveDrawer(null)}
-                className="w-10 h-full flex items-center justify-center text-gray-400 hover:text-gray-700 border-b-2 border-transparent transition-colors"
+                className="w-10 h-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                title="Close Sidebar"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={18} />
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-hidden">
+            {/* Drawer Content */}
+            <div className="flex-1 min-h-0 overflow-hidden bg-black/40">
               {activeDrawer === 'people' && (
-                <div className="h-full p-3">
-                  <VideoCallGrid
-                    participants={participants}
-                    currentUser={user}
-                    socketId={socketId}
-                    localStream={localStream}
-                    screenStream={screenStream}
-                    remoteStreams={remoteStreams}
-                    isMuted={isMuted}
-                    isVideoOff={isVideoOff}
-                    isScreenSharing={isScreenSharing}
-                    activeSpeakerId={activeSpeakerId}
-                    reactions={reactions}
-                    focusedStreamPeerId={focusedStreamPeerId}
-                    onFocusStream={handleFocusStream}
-                  />
+                <div className="h-full p-3 flex flex-col min-h-0">
+                  <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                    {(() => {
+                      const localUserId = user?.uid || user?.id;
+                      const seen = new Map();
+                      participants.forEach((p) => {
+                        const key = p.socketId || p.id;
+                        if (key && !seen.has(key)) seen.set(key, p);
+                      });
+
+                      const tiles = Array.from(seen.values()).map((p) => {
+                        const isMe = (socketId && p.socketId === socketId) || (localUserId && p.id === localUserId);
+                        const participant = {
+                          ...p,
+                          isMuted: isMe ? isMuted : p.isMuted,
+                          isVideoOff: isMe ? isVideoOff : p.isVideoOff,
+                          isScreenSharing: isMe ? isScreenSharing : p.isScreenSharing,
+                        };
+                        const stream = isMe
+                          ? isScreenSharing ? screenStream || localStream : localStream
+                          : remoteStreams[p.socketId] || remoteStreams[p.id] || null;
+
+                        return { key: p.socketId || p.id, participant, stream, isLocal: isMe };
+                      });
+
+                      if (tiles.length === 0) {
+                        tiles.push({
+                          key: localUserId || 'local',
+                          participant: { id: localUserId, name: user?.name || 'You', isMuted, isVideoOff, isScreenSharing },
+                          stream: isScreenSharing ? screenStream || localStream : localStream,
+                          isLocal: true,
+                        });
+                      }
+
+                      return tiles.map((tile) => {
+                        const isSpeaking = activeSpeakerId === 'local'
+                          ? tile.isLocal
+                          : activeSpeakerId === tile.key ||
+                            activeSpeakerId === tile.participant?.socketId ||
+                            activeSpeakerId === tile.participant?.id;
+
+                        return (
+                          <ParticipantTile
+                            key={tile.key}
+                            participant={tile.participant}
+                            stream={tile.stream}
+                            isLocal={tile.isLocal}
+                            isActiveSpeaker={Boolean(isSpeaking)}
+                            reactions={reactions}
+                            isFocused={focusedStreamPeerId === tile.key}
+                            onFocusStream={handleFocusStream}
+                          />
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
               )}
               {activeDrawer === 'chat' && (

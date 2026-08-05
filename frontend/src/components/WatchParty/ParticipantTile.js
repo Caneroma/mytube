@@ -33,14 +33,15 @@ export default function ParticipantTile({
   const name = participant?.name || (isLocal ? 'You' : 'Guest');
   const avatarUrl = participant?.avatarUrl;
   const isMuted = participant?.isMuted;
-  const isScreenSharing = participant?.isScreenSharing;
+  const isVideoOff = participant?.isVideoOff ?? true;
+  const isScreenSharing = Boolean(participant?.isScreenSharing);
 
-  const hasActiveVideo = Boolean(
-    isScreenSharing ||
-      (stream?.getVideoTracks?.()?.length > 0 &&
-        stream.getVideoTracks()[0].readyState === 'live')
+  const hasLiveVideoTrack = Boolean(
+    stream?.getVideoTracks?.()?.length > 0 &&
+      stream.getVideoTracks()[0].readyState === 'live'
   );
-  const showAsVideoTile = Boolean(isScreenSharing) || (hasActiveVideo && !participant?.isVideoOff);
+
+  const showAsVideoTile = isScreenSharing || (!isVideoOff && hasLiveVideoTrack);
 
   useEffect(() => {
     if (videoRef.current && stream) {
@@ -141,31 +142,26 @@ export default function ParticipantTile({
             </button>
           )}
 
-          {/* Bottom Bar: Name on LEFT, Volume (hover-only) + Mic on RIGHT */}
+          {/* Bottom Bar: Name on LEFT, Quick Mute + Mic Status on RIGHT */}
           <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent z-10">
             <span className="text-white text-[11px] font-semibold truncate pr-1">
               {name}
               {isLocal && <span className="text-red-400 ml-1 font-bold">YOU</span>}
             </span>
 
-            <div className="flex items-center space-x-2 shrink-0">
+            <div className="flex items-center space-x-1.5 shrink-0">
               {!isLocal && (
-                <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center space-x-1 bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded">
-                  <button
-                    onClick={toggleLocalMute}
-                    className="text-gray-300 hover:text-red-400 transition-colors"
-                  >
-                    {localMuted || volume === 0 ? <VolumeX size={11} /> : <Volume2 size={11} />}
-                  </button>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={localMuted ? 0 : volume}
-                    onChange={(e) => applyVolume(Number(e.target.value))}
-                    className="w-12 h-0.5 appearance-none cursor-pointer accent-red-500 bg-gray-600"
-                  />
-                </div>
+                <button
+                  onClick={toggleLocalMute}
+                  className={`p-1 rounded transition-all ${
+                    localMuted
+                      ? 'bg-red-600 text-white'
+                      : 'bg-black/60 hover:bg-black/90 text-white/90 border border-white/20'
+                  }`}
+                  title={localMuted ? 'Unmute Participant Audio' : 'Mute Participant Audio'}
+                >
+                  {localMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                </button>
               )}
 
               <div
@@ -213,24 +209,19 @@ export default function ParticipantTile({
             {isLocal && <span className="text-[10px] text-red-600 font-bold shrink-0">YOU</span>}
           </div>
 
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 shrink-0">
             {!isLocal && (
-              <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center space-x-1 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
-                <button
-                  onClick={toggleLocalMute}
-                  className="text-gray-500 hover:text-red-600 transition-colors"
-                >
-                  {localMuted || volume === 0 ? <VolumeX size={11} /> : <Volume2 size={11} />}
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={localMuted ? 0 : volume}
-                  onChange={(e) => applyVolume(Number(e.target.value))}
-                  className="w-12 h-0.5 bg-gray-300 appearance-none cursor-pointer accent-red-600"
-                />
-              </div>
+              <button
+                onClick={toggleLocalMute}
+                className={`p-1 rounded transition-colors ${
+                  localMuted
+                    ? 'bg-red-600 text-white'
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200'
+                }`}
+                title={localMuted ? 'Unmute Participant Audio' : 'Mute Participant Audio'}
+              >
+                {localMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+              </button>
             )}
 
             <div

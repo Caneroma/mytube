@@ -32,15 +32,16 @@ const ICE_SERVERS = {
 // Robust helper to locate the video RTCRtpSender across browsers
 function getVideoSender(pc) {
   if (!pc) return null;
+  const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+  if (transceivers[1]?.sender) return transceivers[1].sender;
+  const byKind = transceivers.find(
+    (t) => t.receiver?.track?.kind === 'video' || t.sender?.track?.kind === 'video'
+  );
+  if (byKind?.sender) return byKind.sender;
   const senders = pc.getSenders();
   const byTrack = senders.find((s) => s.track?.kind === 'video');
   if (byTrack) return byTrack;
-  const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
-  const byTransceiver = transceivers.find(
-    (t) => t.receiver?.track?.kind === 'video' || t.sender?.track?.kind === 'video'
-  );
-  if (byTransceiver?.sender) return byTransceiver.sender;
-  return senders[1] || senders[0] || null;
+  return senders[1] || null;
 }
 
 export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler, socketIdRef) {
@@ -48,7 +49,7 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
   const [screenStream, setScreenStream]     = useState(null);
   const [remoteStreams, setRemoteStreams]    = useState({});
   const [isMuted, setIsMuted]               = useState(true);
-  const [isVideoOff, setIsVideoOff]         = useState(false);
+  const [isVideoOff, setIsVideoOff]         = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [activeSpeakerId, setActiveSpeakerId] = useState(null);
 
@@ -67,20 +68,13 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
       let stream = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
-      } catch {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true },
-          });
-          if (mounted) setIsVideoOff(true);
-        } catch (err) {
-          console.warn('[WebRTC] Cannot access mic/camera:', err.message);
-          if (mounted) { setIsVideoOff(true); setIsMuted(true); }
-          return;
-        }
+        if (mounted) setIsVideoOff(true);
+      } catch (err) {
+        console.warn('[WebRTC] Cannot access mic:', err.message);
+        if (mounted) { setIsVideoOff(true); setIsMuted(true); }
+        return;
       }
 
       if (!mounted) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -238,10 +232,17 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
         screenStreamRef.current = display;
         const screenTrack = display.getVideoTracks()[0];
 
-        // Swap video track to screen track on existing video sender & renegotiate
+        // Swap video track to screen track on existing video transceiver & renegotiate
         for (const [peerId, pc] of Object.entries(peerConnections.current)) {
-          const videoSender = getVideoSender(pc);
-          if (videoSender) await videoSender.replaceTrack(screenTrack);
+          const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+          const videoTransceiver = transceivers[1] || transceivers.find(t => t.receiver?.track?.kind === 'video' || t.sender?.track?.kind === 'video');
+          if (videoTransceiver) {
+            videoTransceiver.direction = 'sendrecv';
+            if (videoTransceiver.sender) await videoTransceiver.sender.replaceTrack(screenTrack);
+          } else {
+            const videoSender = getVideoSender(pc);
+            if (videoSender) await videoSender.replaceTrack(screenTrack);
+          }
           if (pc.signalingState === 'stable') {
             try {
               makingOffer.current[peerId] = true;
