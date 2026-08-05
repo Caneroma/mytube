@@ -330,8 +330,8 @@ export default function WatchPage() {
           <h2 className="text-base font-bold text-gray-900 mb-1 hidden lg:block">Related videos</h2>
           {related.length > 0 ? related.map((vid) => {
             const relUploader = vid.users?.channel_name || vid.users?.name || 'Unknown Channel';
-            const relThumb = vid.thumbnail_path ? `${API}/${vid.thumbnail_path}` : null;
-            const relVideoUrl = `${API}/${vid.filepath}`;
+            const relThumb = vid.thumbnail_path ? (vid.thumbnail_path.startsWith('http') ? vid.thumbnail_path : `${API}/${vid.thumbnail_path}`) : null;
+            const relVideoUrl = vid.filepath?.startsWith('http') ? vid.filepath : `${API}/${vid.filepath}`;
             const relViews = Intl.NumberFormat('en-US', { notation: 'compact' }).format(vid.views || 0);
 
             return (

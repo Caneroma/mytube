@@ -70,12 +70,13 @@ Frontend runs on **http://localhost:3000**
 
 | Route | Description |
 |---|---|
-| / | Homepage - all videos, latest first |
-| /search?q=... | Search results |
-| /watch/[id] | Video player page |
-| /channel/[id] | Channel page |
+| / | Homepage - category chips & video grid |
+| /search?q=... | Video search results |
+| /watch/[id] | Video player page + Watch Party launcher |
+| /watch-party/[id] | Real-time Watch Party room (WebRTC video call, sync, chat) |
+| /channel/[id] | Channel page & video uploads |
 | /liked | Liked videos (auth required) |
-| /watch-later | Watch later list (auth required) |
+| /watch-later | Watch later playlist (auth required) |
 | /history | Watch history (auth required) |
 
 ---
@@ -88,32 +89,39 @@ Frontend runs on **http://localhost:3000**
 | GET | /api/auth/me | Get current user |
 | PUT | /api/auth/me/channel | Update channel info |
 | GET | /api/videos | All videos (latest first) |
-| GET | /api/videos/:id | Single video |
-| POST | /api/videos | Upload video |
+| GET | /api/videos/:id | Single video details + related videos |
+| POST | /api/videos | Upload video (Supabase Storage bucket) |
 | GET | /api/videos/channel/:userId | Videos by channel |
 | GET | /api/videos/search?q= | Search videos |
 | DELETE | /api/videos/:id | Delete video |
 | POST | /api/likes/:videoId | Toggle like |
 | GET | /api/likes/user/:userId | Get liked videos |
 | POST | /api/watchlater/:videoId | Toggle watch later |
-| GET | /api/watchlater/user/:userId | Get watch later |
-| POST | /api/history/:videoId | Add to history |
+| GET | /api/watchlater/user/:userId | Get watch later playlist |
+| POST | /api/history/:videoId | Add to watch history |
 | GET | /api/history/user/:userId | Get watch history |
-| DELETE | /api/history | Clear history |
-| GET | /api/comments/:videoId | Get comments |
-| POST | /api/comments/:videoId | Post comment |
-| PUT | /api/comments/:commentId | Edit comment |
+| DELETE | /api/history | Clear watch history |
+| GET | /api/comments/:videoId | Get comments & nested replies |
+| POST | /api/comments/:videoId | Post comment or reply |
+| POST | /api/comments/heart/:commentId | Owner heart comment |
 | DELETE | /api/comments/:commentId | Delete comment |
+| GET | /api/subscriptions/mine | User subscriptions list |
+| GET | /api/subscriptions/count/:channelId | Channel subscriber count |
+| POST | /api/subscriptions/:channelId | Toggle subscription |
+| POST | /api/watch-parties | Create Watch Party session & 6-char code |
+| GET | /api/watch-parties/:id | Get Watch Party session by ID |
+| GET | /api/watch-parties/code/:inviteCode | Get Watch Party session by invite code |
 
 ---
 
-## Tech Stack
+## Tech Stack & Hosting
 
-| Layer | Technology |
-|---|---|
-| Frontend | Next.js 15, React 19, TailwindCSS v4 |
-| Backend | Express.js 4 |
-| Database | Supabase (PostgreSQL) |
-| Auth | Firebase Authentication |
-| Video Storage | Local filesystem (multer) |
-| Video Player | ReactPlayer |
+| Layer | Technology | Hosting / Environment |
+|---|---|---|
+| Frontend | Next.js 15 (Pages Router), React 19, TailwindCSS v4, Socket.io Client | Deployed on **Vercel** |
+| Backend | Express.js 5, Node.js, Socket.io (WebRTC Signaling & Video Sync) | Deployed on **Render** |
+| Database | Supabase PostgreSQL | Supabase Cloud |
+| Video Storage | Supabase Storage (`videos_mtube` bucket) + Local Disk Fallback | Supabase Cloud |
+| Auth | Firebase Authentication (JWT verification via Google JWKS) | Firebase Cloud |
+| Real-Time & Calls | WebRTC Mesh Audio/Video + Socket.io Events | Render WebSockets |
+

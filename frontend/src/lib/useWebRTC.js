@@ -96,29 +96,67 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
   }, []);
 
   // ─── Active Speaker Detection ─────────────────────────────────────────────────
-  function setupAudioAnalyzer(stream, speakerId) {
+  const audioAnalyzersRef = useRef({});
+
+  const setupAudioAnalyzer = useCallback((stream, speakerId) => {
+    if (!stream || !speakerId) return;
+    const audioTrack = stream.getAudioTracks()[0];
+    if (!audioTrack) return;
+
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      audioContextRef.current = ctx;
-      const track = stream.getAudioTracks()[0];
-      if (!track) return;
+      if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        audioContextRef.current = new AudioCtx();
+      }
+      const ctx = audioContextRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      // Disconnect previous node for same speaker if replacing stream
+      if (audioAnalyzersRef.current[speakerId]) {
+        try { audioAnalyzersRef.current[speakerId].src.disconnect(); } catch {}
+      }
+
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.5;
       src.connect(analyser);
+
+      audioAnalyzersRef.current[speakerId] = { src, analyser };
+
       const buf = new Uint8Array(analyser.frequencyBinCount);
+      let silenceTimer = null;
+
       const tick = () => {
+        if (!audioAnalyzersRef.current[speakerId]) return;
         analyser.getByteFrequencyData(buf);
-        if (buf.reduce((a, b) => a + b, 0) / buf.length > 16) setActiveSpeakerId(speakerId);
+        const sum = buf.reduce((a, b) => a + b, 0);
+        const avg = sum / buf.length;
+
+        if (avg > 14 && audioTrack.enabled && !audioTrack.muted) {
+          if (silenceTimer) {
+            clearTimeout(silenceTimer);
+            silenceTimer = null;
+          }
+          setActiveSpeakerId(speakerId);
+        } else {
+          if (!silenceTimer) {
+            silenceTimer = setTimeout(() => {
+              setActiveSpeakerId((prev) => (prev === speakerId ? null : prev));
+              silenceTimer = null;
+            }, 450);
+          }
+        }
         requestAnimationFrame(tick);
       };
       tick();
     } catch (e) {
       console.warn('[WebRTC] Analyzer error:', e.message);
     }
-  }
+  }, []);
 
   // ─── Toggle Controls ──────────────────────────────────────────────────────────
   const toggleMute = useCallback(() => {
@@ -256,6 +294,11 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
         } else {
           nextStream = streams?.[0] ? new MediaStream(streams[0].getTracks()) : new MediaStream([track]);
         }
+        
+        if (nextStream.getAudioTracks().length > 0) {
+          setupAudioAnalyzer(nextStream, peerId);
+        }
+
         return { ...prev, [peerId]: nextStream };
       });
 

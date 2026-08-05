@@ -30,6 +30,18 @@ export default function ParticipantTile({
 
   const [localMuted, setLocalMuted] = useState(false);
 
+  const name = participant?.name || (isLocal ? 'You' : 'Guest');
+  const avatarUrl = participant?.avatarUrl;
+  const isMuted = participant?.isMuted;
+  const isScreenSharing = participant?.isScreenSharing;
+
+  const hasActiveVideo = Boolean(
+    isScreenSharing ||
+      (stream?.getVideoTracks?.()?.length > 0 &&
+        stream.getVideoTracks()[0].readyState === 'live')
+  );
+  const showAsVideoTile = Boolean(isScreenSharing) || (hasActiveVideo && !participant?.isVideoOff);
+
   useEffect(() => {
     if (videoRef.current && stream) {
       if (videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream;
@@ -63,20 +75,11 @@ export default function ParticipantTile({
     if (audioRef.current) audioRef.current.volume = next ? 0 : volume / 100;
   };
 
-  const name = participant?.name || (isLocal ? 'You' : 'Guest');
-  const avatarUrl = participant?.avatarUrl;
-  const isMuted = participant?.isMuted;
-  const isScreenSharing = participant?.isScreenSharing;
-
-  const hasActiveVideo = Boolean(
-    isScreenSharing ||
-      (stream?.getVideoTracks?.()?.length > 0 &&
-        stream.getVideoTracks()[0].readyState === 'live')
-  );
-  const showAsVideoTile = Boolean(isScreenSharing) || (hasActiveVideo && !participant?.isVideoOff);
-
   const speakingStyle = isActiveSpeaker
-    ? { outline: '2px solid #10b981', outlineOffset: '2px' }
+    ? {
+        border: '2px solid #22c55e',
+        boxShadow: '0 0 18px rgba(34, 197, 94, 0.85), inset 0 0 8px rgba(34, 197, 94, 0.25)',
+      }
     : {};
 
   return (
@@ -86,8 +89,8 @@ export default function ParticipantTile({
       {showAsVideoTile ? (
         /* ── ENLARGED VIDEO TILE IN MEMBERS LIST ── */
         <div
-          className={`relative group w-full aspect-video overflow-hidden bg-black transition-all ${
-            isActiveSpeaker ? 'ring-2 ring-emerald-500' : ''
+          className={`relative group w-full aspect-video overflow-hidden bg-black transition-all duration-200 ${
+            isActiveSpeaker ? 'ring-2 ring-emerald-500 shadow-[0_0_20px_rgba(34,197,94,0.8)]' : ''
           }`}
           style={{ borderRadius: 6, ...speakingStyle }}
         >
@@ -100,7 +103,16 @@ export default function ParticipantTile({
           />
 
           {/* Top Badges */}
-          <div className="absolute top-2 left-2 flex items-center space-x-1">
+          <div className="absolute top-2 left-2 flex items-center space-x-1.5 z-10">
+            {isActiveSpeaker && (
+              <div
+                className="bg-emerald-500 text-white px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase shadow flex items-center space-x-1 animate-pulse"
+                style={{ borderRadius: 3 }}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                <span>Speaking</span>
+              </div>
+            )}
             {isScreenSharing && (
               <div
                 className="bg-red-600 text-white px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase shadow"
@@ -168,15 +180,15 @@ export default function ParticipantTile({
       ) : (
         /* ── COMPACT MEMBER ROW ── */
         <div
-          className={`group w-full h-11 flex items-center justify-between px-3 bg-white border border-gray-200 transition-all ${
-            isActiveSpeaker ? 'ring-2 ring-emerald-500' : ''
+          className={`group w-full h-11 flex items-center justify-between px-3 bg-white border transition-all duration-200 ${
+            isActiveSpeaker ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_15px_rgba(34,197,94,0.6)]' : 'border-gray-200'
           }`}
           style={{ borderRadius: 6, ...speakingStyle }}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
             <div
               className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-                isActiveSpeaker ? 'bg-emerald-500 animate-pulse' : 'bg-gray-300'
+                isActiveSpeaker ? 'bg-emerald-500 animate-ping' : 'bg-gray-300'
               }`}
             />
 

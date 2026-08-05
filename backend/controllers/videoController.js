@@ -111,9 +111,9 @@ export const uploadVideo = async (req, res) => {
     let filepath = 'uploads/' + videoFile.filename;
     let thumbnail_path = thumbnailFile ? 'uploads/' + thumbnailFile.filename : null;
 
-    const BUCKET_NAME = process.env.SUPABASE_STORAGE_BUCKET || 'videos_mtube';
+    const BUCKET_NAME = process.env.SUPABASE_STORAGE_BUCKET || 'videos_mytube';
 
-    // Cloud Storage Integration (Supabase Storage bucket 'videos_mtube')
+    // Primary Cloud Storage Integration (Supabase Storage bucket 'videos_mytube')
     try {
       if (fs.existsSync(videoFile.path)) {
         const videoBuffer = fs.readFileSync(videoFile.path);
@@ -127,7 +127,7 @@ export const uploadVideo = async (req, res) => {
           });
 
         if (vErr) {
-          console.warn('[Supabase Storage Video Upload Error]:', vErr.message);
+          console.warn('[Supabase Storage Video Upload Warning]:', vErr.message);
         } else if (vStorage) {
           const { data: pUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudVideoName);
           if (pUrl?.publicUrl) {
@@ -149,7 +149,7 @@ export const uploadVideo = async (req, res) => {
           });
 
         if (tErr) {
-          console.warn('[Supabase Storage Thumbnail Upload Error]:', tErr.message);
+          console.warn('[Supabase Storage Thumbnail Upload Warning]:', tErr.message);
         } else if (tStorage) {
           const { data: tpUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudThumbName);
           if (tpUrl?.publicUrl) {
@@ -159,7 +159,7 @@ export const uploadVideo = async (req, res) => {
         }
       }
     } catch (sErr) {
-      console.warn('[Storage] Cloud storage upload skipped, using local fallback:', sErr.message);
+      console.warn('[Storage] Cloud storage upload warning, using local fallback:', sErr.message);
     }
 
     const { data, error } = await supabase

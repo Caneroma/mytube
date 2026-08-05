@@ -201,7 +201,9 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
   };
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-  const videoUrl = videoData?.filepath ? `${API}/${videoData.filepath}` : null;
+  const videoUrl = videoData?.filepath
+    ? (videoData.filepath.startsWith('http') ? videoData.filepath : `${API}/${videoData.filepath}`)
+    : null;
 
   const handleSelectTab = (tab) => {
     setActiveDrawer((prev) => prev === tab ? null : tab);
@@ -227,6 +229,9 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
         <video
           ref={playerRef}
           src={videoUrl || undefined}
+          controls
+          playsInline
+          preload="auto"
           onLoadedMetadata={(e) => {
             try {
               const saved = localStorage.getItem('mytube_video_volume') ?? localStorage.getItem(VIDEO_VOL_KEY);

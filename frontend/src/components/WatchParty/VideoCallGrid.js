@@ -64,18 +64,26 @@ export default function VideoCallGrid({
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {tiles.map((tile) => (
-          <ParticipantTile
-            key={tile.key}
-            participant={tile.participant}
-            stream={tile.stream}
-            isLocal={tile.isLocal}
-            isActiveSpeaker={activeSpeakerId === (tile.participant.socketId || tile.participant.id)}
-            reactions={reactions}
-            isFocused={focusedStreamPeerId === tile.key}
-            onFocusStream={onFocusStream}
-          />
-        ))}
+        {tiles.map((tile) => {
+          const isSpeaking = activeSpeakerId === 'local'
+            ? tile.isLocal
+            : activeSpeakerId === tile.key ||
+              activeSpeakerId === tile.participant?.socketId ||
+              activeSpeakerId === tile.participant?.id;
+
+          return (
+            <ParticipantTile
+              key={tile.key}
+              participant={tile.participant}
+              stream={tile.stream}
+              isLocal={tile.isLocal}
+              isActiveSpeaker={Boolean(isSpeaking)}
+              reactions={reactions}
+              isFocused={focusedStreamPeerId === tile.key}
+              onFocusStream={onFocusStream}
+            />
+          );
+        })}
       </div>
     </div>
   );

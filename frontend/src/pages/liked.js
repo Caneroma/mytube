@@ -38,7 +38,9 @@ export default function LikedVideos() {
   if (authLoading || !user) return null;
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-  const coverThumb = videos.length > 0 && videos[0].thumbnail_path ? `${API}/${videos[0].thumbnail_path}` : null;
+  const coverThumb = videos.length > 0 && videos[0].thumbnail_path
+    ? (videos[0].thumbnail_path.startsWith('http') ? videos[0].thumbnail_path : `${API}/${videos[0].thumbnail_path}`)
+    : null;
 
   return (
     <Layout>
