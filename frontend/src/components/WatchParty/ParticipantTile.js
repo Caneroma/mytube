@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Volume2, VolumeX, Maximize2 } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX, Maximize2, Minimize2 } from 'lucide-react';
 
 const VOL_STORAGE_KEY = 'watch_party_user_volumes';
 
@@ -54,9 +54,30 @@ export default function ParticipantTile({
     if (!audioRef.current || isLocal || !stream) return;
     if (audioRef.current.srcObject !== stream) audioRef.current.srcObject = stream;
     audioRef.current.volume = localMuted ? 0 : volume / 100;
-    audioRef.current.play().catch((e) => {
-      if (e.name !== 'AbortError') console.warn('[Audio]', e.message);
-    });
+
+    const playAudio = () => {
+      if (audioRef.current) {
+        audioRef.current.play().catch((e) => {
+          if (e.name !== 'AbortError') console.warn('[Audio play warning]:', e.message);
+        });
+      }
+    };
+
+    playAudio();
+
+    const unlock = () => {
+      playAudio();
+      window.removeEventListener('click', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+
+    window.addEventListener('click', unlock);
+    window.addEventListener('keydown', unlock);
+
+    return () => {
+      window.removeEventListener('click', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
   }, [stream, isLocal, volume, localMuted]);
 
   const applyVolume = (val) => {
@@ -77,7 +98,9 @@ export default function ParticipantTile({
     if (audioRef.current) audioRef.current.volume = next ? 0 : volume / 100;
   };
 
-  const speakingStyle = isActiveSpeaker
+  const isMicSpeaking = isActiveSpeaker && !isScreenSharing;
+
+  const speakingStyle = isMicSpeaking
     ? {
         border: '2px solid #22c55e',
         boxShadow: '0 0 18px rgba(34, 197, 94, 0.85), inset 0 0 8px rgba(34, 197, 94, 0.25)',
@@ -89,10 +112,10 @@ export default function ParticipantTile({
       {!isLocal && <audio ref={audioRef} autoPlay playsInline />}
 
       {showAsVideoTile ? (
-        /* ── ENLARGED VIDEO TILE IN MEMBERS LIST ── */
+        /* ── ENLARGED VIDEO TILE IN MEMBERS LIST / GRID ── */
         <div
           className={`relative group w-full aspect-video overflow-hidden bg-black transition-all duration-200 ${
-            isActiveSpeaker ? 'ring-2 ring-emerald-500 shadow-[0_0_20px_rgba(34,197,94,0.8)]' : ''
+            isMicSpeaking ? 'ring-2 ring-emerald-500 shadow-[0_0_20px_rgba(34,197,94,0.8)]' : ''
           }`}
           style={{ borderRadius: 6, ...speakingStyle }}
         >
@@ -106,7 +129,7 @@ export default function ParticipantTile({
 
           {/* Top Badges */}
           <div className="absolute top-2 left-2 flex items-center space-x-1.5 z-10">
-            {isActiveSpeaker && (
+            {isMicSpeaking && (
               <div
                 className="bg-emerald-500 text-white px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase shadow flex items-center space-x-1 animate-pulse"
                 style={{ borderRadius: 3 }}
@@ -125,20 +148,20 @@ export default function ParticipantTile({
             )}
           </div>
 
-          {/* Top Right Focus / Watch Stream Button */}
+          {/* Top Right Focus / Maximize Stream Button */}
           {onFocusStream && (
             <button
               onClick={() => onFocusStream(userId)}
-              className={`absolute top-2 right-2 px-2 py-1 text-[10px] font-bold tracking-wide transition-all shadow flex items-center space-x-1 border z-20 ${
+              className={`absolute top-2 right-2 px-2.5 py-1 text-[10px] font-bold tracking-wide transition-all shadow flex items-center space-x-1 border z-20 ${
                 isFocused
-                  ? 'bg-red-600 border-red-600 text-white'
-                  : 'bg-black/75 hover:bg-black border-white/20 text-white'
+                  ? 'bg-red-600 border-red-600 text-white shadow-lg'
+                  : 'bg-black/75 hover:bg-black border-white/20 text-white hover:border-red-600'
               }`}
-              style={{ borderRadius: 3 }}
-              title={isFocused ? 'Currently Watching Stream' : 'Maximize Stream to Main Screen'}
+              style={{ borderRadius: 6 }}
+              title={isFocused ? 'Minimize Stream / Return to Grid' : 'Maximize Stream'}
             >
-              <Maximize2 size={10} />
-              <span>{isFocused ? 'Watching' : 'Watch Stream'}</span>
+              {isFocused ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+              <span>{isFocused ? 'Minimize' : 'Maximize'}</span>
             </button>
           )}
 
@@ -178,14 +201,14 @@ export default function ParticipantTile({
         /* ── COMPACT MEMBER ROW ── */
         <div
           className={`group w-full h-11 flex items-center justify-between px-3 bg-white border transition-all duration-200 ${
-            isActiveSpeaker ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_15px_rgba(34,197,94,0.6)]' : 'border-gray-200'
+            isMicSpeaking ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_15px_rgba(34,197,94,0.6)]' : 'border-gray-200'
           }`}
           style={{ borderRadius: 6, ...speakingStyle }}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
             <div
               className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-                isActiveSpeaker ? 'bg-emerald-500 animate-ping' : 'bg-gray-300'
+                isMicSpeaking ? 'bg-emerald-500 animate-ping' : 'bg-gray-300'
               }`}
             />
 

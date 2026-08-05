@@ -140,7 +140,14 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
         const sum = buf.reduce((a, b) => a + b, 0);
         const avg = sum / buf.length;
 
-        if (avg > 14 && audioTrack.enabled && !audioTrack.muted) {
+        // Only count microphone speech, ignore system audio from screen shares
+        const isScreenAudio =
+          audioTrack.label?.toLowerCase().includes('screen') ||
+          audioTrack.label?.toLowerCase().includes('system') ||
+          audioTrack.label?.toLowerCase().includes('tab') ||
+          audioTrack.label?.toLowerCase().includes('display');
+
+        if (avg > 14 && audioTrack.enabled && !audioTrack.muted && !isScreenAudio) {
           if (silenceTimer) {
             clearTimeout(silenceTimer);
             silenceTimer = null;
@@ -210,11 +217,15 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
       setScreenStream(null);
       setIsScreenSharing(false);
 
-      // Restore camera track in all PCs & renegotiate
+      // Restore camera & mic tracks in all PCs & renegotiate
       const cam = localStreamRef.current?.getVideoTracks()[0];
+      const mic = localStreamRef.current?.getAudioTracks()[0];
       for (const [peerId, pc] of Object.entries(peerConnections.current)) {
+        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+        const audioTransceiver = transceivers[0] || transceivers.find(t => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio');
         const videoSender = getVideoSender(pc);
         if (videoSender) await videoSender.replaceTrack(cam || null);
+        if (audioTransceiver?.sender && mic) await audioTransceiver.sender.replaceTrack(mic);
         if (pc.signalingState === 'stable') {
           try {
             makingOffer.current[peerId] = true;
@@ -231,11 +242,14 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
         const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
         screenStreamRef.current = display;
         const screenTrack = display.getVideoTracks()[0];
+        const screenAudioTrack = display.getAudioTracks()[0];
 
-        // Swap video track to screen track on existing video transceiver & renegotiate
+        // Swap video and system audio track on existing transceivers & renegotiate
         for (const [peerId, pc] of Object.entries(peerConnections.current)) {
           const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+          const audioTransceiver = transceivers[0] || transceivers.find(t => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio');
           const videoTransceiver = transceivers[1] || transceivers.find(t => t.receiver?.track?.kind === 'video' || t.sender?.track?.kind === 'video');
+
           if (videoTransceiver) {
             videoTransceiver.direction = 'sendrecv';
             if (videoTransceiver.sender) await videoTransceiver.sender.replaceTrack(screenTrack);
@@ -243,6 +257,12 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
             const videoSender = getVideoSender(pc);
             if (videoSender) await videoSender.replaceTrack(screenTrack);
           }
+
+          if (screenAudioTrack && audioTransceiver?.sender) {
+            screenAudioTrack.enabled = true;
+            await audioTransceiver.sender.replaceTrack(screenAudioTrack);
+          }
+
           if (pc.signalingState === 'stable') {
             try {
               makingOffer.current[peerId] = true;
@@ -261,9 +281,13 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
           setScreenStream(null);
           setIsScreenSharing(false);
           const cam = localStreamRef.current?.getVideoTracks()[0];
+          const mic = localStreamRef.current?.getAudioTracks()[0];
           for (const [peerId, pc] of Object.entries(peerConnections.current)) {
+            const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+            const audioTransceiver = transceivers[0] || transceivers.find(t => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio');
             const videoSender = getVideoSender(pc);
             if (videoSender) await videoSender.replaceTrack(cam || null);
+            if (audioTransceiver?.sender && mic) await audioTransceiver.sender.replaceTrack(mic);
             if (pc.signalingState === 'stable') {
               try {
                 makingOffer.current[peerId] = true;
@@ -436,7 +460,8 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
 
       } else if (signalType === 'answer') {
         if (pc.signalingState !== 'have-local-offer') {
-          console.warn('[WebRTC] Ignoring answer in state:', pc.signalingState);
+          console.log(`[WebRTC] Ignoring redundant answer for ${peerId} in state: ${pc.signalingState}`);
+          makingOffer.current[peerId] = false;
           return;
         }
         await pc.setRemoteDescription(new RTCSessionDescription(data));
@@ -486,11 +511,19 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
       console.log('[WebRTC] Creating initial offer for:', peerId);
       makingOffer.current[peerId] = true;
       const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+
+      // Guard against signaling state changes during async createOffer execution
+      if (pc.signalingState !== 'stable') {
+        console.log(`[WebRTC] State changed to "${pc.signalingState}" during offer creation for ${peerId} — skipping setLocalDescription.`);
+        makingOffer.current[peerId] = false;
+        return;
+      }
+
       await pc.setLocalDescription(offer);
       sendSignal(peerId, 'offer', offer);
     } catch (e) {
       makingOffer.current[peerId] = false;
-      console.error('[WebRTC] initCallWithPeer error:', e.message);
+      console.warn('[WebRTC] initCallWithPeer offer skipped:', e.message);
     }
   }, [getOrCreatePC, sendSignal, socketIdRef]);
 

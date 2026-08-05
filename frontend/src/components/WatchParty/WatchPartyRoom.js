@@ -377,6 +377,45 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     }
   }, [focusedStreamPeerId, isFocusingLocal, isScreenSharing, focusedPeerInfo?.isScreenSharing]);
 
+  // Active video streams in the room (screen shares or cameras)
+  const activeStreams = React.useMemo(() => {
+    const localUserId = user?.uid || user?.id;
+    const seen = new Map();
+    participants.forEach((p) => {
+      const key = p.socketId || p.id;
+      if (key && !seen.has(key)) seen.set(key, p);
+    });
+
+    const list = [];
+    Array.from(seen.values()).forEach((p) => {
+      const isMe = (socketId && p.socketId === socketId) || (localUserId && p.id === localUserId);
+      const isSharing = isMe ? isScreenSharing : p.isScreenSharing;
+      const isCamOn = isMe ? !isVideoOff : !p.isVideoOff;
+      const stream = isMe
+        ? (isSharing ? screenStream || localStream : localStream)
+        : (remoteStreams[p.socketId] || remoteStreams[p.id] || null);
+
+      const hasVideoTrack = Boolean(stream?.getVideoTracks?.()?.length > 0 && stream.getVideoTracks()[0].readyState === 'live');
+
+      if (isSharing || (isCamOn && hasVideoTrack)) {
+        list.push({
+          key: p.socketId || p.id,
+          participant: {
+            ...p,
+            isMuted: isMe ? isMuted : p.isMuted,
+            isVideoOff: isMe ? isVideoOff : p.isVideoOff,
+            isScreenSharing: isSharing,
+          },
+          stream,
+          isLocal: isMe,
+        });
+      }
+    });
+    return list;
+  }, [participants, user, socketId, isScreenSharing, isVideoOff, screenStream, localStream, remoteStreams, isMuted]);
+
+  const isGridView = activeStreams.length > 0 && focusedStreamPeerId === null;
+
   // Handle focus toggle from member tile
   const handleFocusStream = (peerId) => {
     setFocusedStreamPeerId((prev) => (prev === peerId ? null : peerId));
@@ -429,203 +468,249 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           isHost && !isFocused ? 'cursor-pointer' : ''
         }`}
       >
+        {isGridView ? (
+          /* ── CO-WATCHING SPLIT GRID VIEW (MYTUBE VIDEO + ACTIVE SCREEN SHARES/CAMERAS) ── */
+          <div className="w-full h-full p-4 sm:p-6 flex flex-col md:flex-row items-center justify-center gap-4 sm:gap-6 bg-black/90 overflow-y-auto z-10 max-w-7xl mx-auto">
+            {/* Tile 1: MyTube Video Player Card */}
+            <div className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border border-white/20 shadow-2xl flex items-center justify-center group shrink-0">
+              <video
+                ref={playerRef}
+                src={videoUrl || undefined}
+                controls={false}
+                playsInline
+                preload="auto"
+                onLoadedMetadata={(e) => {
+                  if (e.target.duration) setPlayerDuration(e.target.duration);
+                  if (playerRef.current) playerRef.current.volume = mainVideoVol / 100;
+                }}
+                onTimeUpdate={(e) => setPlayerCurrentTime(e.target.currentTime)}
+                onPlay={() => { setIsPlaying(true); if (isHost) handleHostPlay(); }}
+                onPause={() => { setIsPlaying(false); if (isHost) handleHostPause(); }}
+                onSeeked={() => { if (isHost) handleHostSeek(); }}
+                className="w-full h-full object-contain"
+              />
 
-        {/* ─ Main movie player — default controls completely disabled ─ */}
-        <video
-          ref={playerRef}
-          src={videoUrl || undefined}
-          controls={false}
-          playsInline
-          preload="auto"
-          onLoadedMetadata={(e) => {
-            if (e.target.duration) setPlayerDuration(e.target.duration);
-            if (playerRef.current) playerRef.current.volume = mainVideoVol / 100;
-          }}
-          onTimeUpdate={(e) => setPlayerCurrentTime(e.target.currentTime)}
-          onPlay={() => {
-            setIsPlaying(true);
-            if (isHost) handleHostPlay();
-          }}
-          onPause={() => {
-            setIsPlaying(false);
-            if (isHost) handleHostPause();
-          }}
-          onSeeked={() => {
-            if (isHost) handleHostSeek();
-          }}
-          className="w-full h-full object-contain absolute inset-0 transition-opacity duration-300"
-          style={{
-            opacity: isFocused ? 0 : 1,
-            pointerEvents: isFocused ? 'none' : 'auto',
-            zIndex: isFocused ? 0 : 1,
-          }}
-        />
+              {/* Top Right Maximize Button for MyTube Video */}
+              <button
+                onClick={(e) => { e.stopPropagation(); setFocusedStreamPeerId('main-video'); }}
+                className="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-black text-white border border-white/20 shadow opacity-0 group-hover:opacity-100 transition-all flex items-center space-x-1"
+                title="Maximize Main Video"
+              >
+                <Maximize2 size={12} />
+                <span className="text-[10px] font-bold uppercase tracking-wider">Maximize</span>
+              </button>
 
-        {/* ── CUSTOM WATCH PARTY MEDIA PLAYER CONTROL BAR (MATCHED PROPORTIONS) ── */}
-        {!isFocused && videoUrl && (
-          <div
-            className="absolute bottom-4 left-16 sm:left-24 right-48 sm:right-64 z-30 pointer-events-auto flex items-center space-x-2 bg-black/75 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-300"
-            style={{
-              opacity: showOverlays || activeDrawer ? 1 : 0,
-              transform: `translateY(${showOverlays || activeDrawer ? 0 : 16}px)`,
-              pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
-            }}
-          >
-            {/* Play / Pause Toggle Button */}
-            <button
-              onClick={handleTogglePlayPause}
-              disabled={!isHost}
-              className={`p-1 rounded-lg transition-all shadow-md shrink-0 flex items-center justify-center ${
-                isHost
-                  ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer active:scale-95'
-                  : 'bg-white/10 text-white/50 cursor-not-allowed'
-              }`}
-              title={isHost ? (isPlaying ? 'Pause Video' : 'Play Video') : 'Playback controlled by Host'}
-            >
-              {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
-            </button>
-
-            {/* Time Display */}
-            <div className="font-mono text-[11px] font-semibold text-white/80 shrink-0 select-none">
-              <span>{formatVideoTime(playerCurrentTime)}</span>
-              <span className="text-white/40 mx-1">/</span>
-              <span className="text-white/60">{formatVideoTime(playerDuration)}</span>
+              {/* Custom Control Bar at bottom of MyTube Video Card */}
+              {videoUrl && (
+                <div className="absolute bottom-3 left-3 right-3 z-30 pointer-events-auto flex items-center space-x-2 bg-black/85 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl">
+                  <button
+                    onClick={handleTogglePlayPause}
+                    disabled={!isHost}
+                    className={`p-1 rounded-lg transition-all shrink-0 flex items-center justify-center ${
+                      isHost ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer active:scale-95' : 'bg-white/10 text-white/50 cursor-not-allowed'
+                    }`}
+                  >
+                    {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
+                  </button>
+                  <div className="font-mono text-[11px] font-semibold text-white/80 shrink-0 select-none">
+                    <span>{formatVideoTime(playerCurrentTime)}</span>
+                    <span className="text-white/40 mx-1">/</span>
+                    <span className="text-white/60">{formatVideoTime(playerDuration)}</span>
+                  </div>
+                  <div className="w-px h-4 bg-white/20 shrink-0" />
+                  <div className="flex-1 relative flex items-center group/slider">
+                    <input
+                      type="range"
+                      min="0"
+                      max={playerDuration || 100}
+                      step="0.1"
+                      value={playerCurrentTime}
+                      disabled={!isHost}
+                      onChange={(e) => handleSeekChange(Number(e.target.value))}
+                      className="w-full h-1 appearance-none bg-white/20 rounded cursor-pointer accent-red-600 focus:outline-none"
+                      style={{
+                        background: `linear-gradient(to right, #dc2626 ${(playerCurrentTime / (playerDuration || 1)) * 100}%, rgba(255,255,255,0.3) ${(playerCurrentTime / (playerDuration || 1)) * 100}%)`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="w-px h-4 bg-white/20 shrink-0" />
+            {/* Tiles 2+: Active Participant Screen Shares / Cameras */}
+            {activeStreams.map((tile) => (
+              <div key={tile.key} className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border border-white/20 shadow-2xl shrink-0">
+                <ParticipantTile
+                  participant={tile.participant}
+                  stream={tile.stream}
+                  isLocal={tile.isLocal}
+                  isActiveSpeaker={activeSpeakerId === tile.key}
+                  reactions={reactions}
+                  isFocused={false}
+                  onFocusStream={() => setFocusedStreamPeerId(tile.key)}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          /* ── SINGLE / FOCUSED STREAM VIEW ── */
+          <>
+            {/* If focused on main-video or single mode */}
+            {(!focusedStreamPeerId || focusedStreamPeerId === 'main-video') && (
+              <video
+                ref={playerRef}
+                src={videoUrl || undefined}
+                controls={false}
+                playsInline
+                preload="auto"
+                onLoadedMetadata={(e) => {
+                  if (e.target.duration) setPlayerDuration(e.target.duration);
+                  if (playerRef.current) playerRef.current.volume = mainVideoVol / 100;
+                }}
+                onTimeUpdate={(e) => setPlayerCurrentTime(e.target.currentTime)}
+                onPlay={() => { setIsPlaying(true); if (isHost) handleHostPlay(); }}
+                onPause={() => { setIsPlaying(false); if (isHost) handleHostPause(); }}
+                onSeeked={() => { if (isHost) handleHostSeek(); }}
+                className="w-full h-full object-contain absolute inset-0"
+              />
+            )}
 
-            {/* Custom Timeline Progress Bar */}
-            <div className="flex-1 relative flex items-center group">
-              <input
-                type="range"
-                min="0"
-                max={playerDuration || 100}
-                step="0.1"
-                value={playerCurrentTime}
-                disabled={!isHost}
-                onChange={(e) => handleSeekChange(Number(e.target.value))}
-                className="w-full h-1 appearance-none bg-white/20 rounded cursor-pointer accent-red-600 focus:outline-none transition-all group-hover:h-1.5"
+            {/* If focused on a participant screen share stream */}
+            {focusedStreamPeerId && focusedStreamPeerId !== 'main-video' && (
+              <video
+                ref={focusStreamRef}
+                autoPlay
+                playsInline
+                muted={isFocusingLocal}
+                className="w-full h-full object-contain absolute inset-0 z-10"
+              />
+            )}
+
+            {/* Custom Control Bar for main video focus */}
+            {(!focusedStreamPeerId || focusedStreamPeerId === 'main-video') && videoUrl && (
+              <div
+                className="absolute bottom-4 left-16 sm:left-24 right-48 sm:right-64 z-30 pointer-events-auto flex items-center space-x-2 bg-black/75 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-300"
                 style={{
-                  background: `linear-gradient(to right, #dc2626 ${(playerCurrentTime / (playerDuration || 1)) * 100}%, rgba(255,255,255,0.3) ${(playerCurrentTime / (playerDuration || 1)) * 100}%)`,
+                  opacity: showOverlays || activeDrawer ? 1 : 0,
+                  transform: `translateY(${showOverlays || activeDrawer ? 0 : 16}px)`,
+                  pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
                 }}
-              />
-            </div>
-          </div>
-        )}
+              >
+                <button
+                  onClick={handleTogglePlayPause}
+                  disabled={!isHost}
+                  className={`p-1 rounded-lg transition-all shadow-md shrink-0 flex items-center justify-center ${
+                    isHost ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer active:scale-95' : 'bg-white/10 text-white/50 cursor-not-allowed'
+                  }`}
+                  title={isHost ? (isPlaying ? 'Pause Video' : 'Play Video') : 'Playback controlled by Host'}
+                >
+                  {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
+                </button>
+                <div className="font-mono text-[11px] font-semibold text-white/80 shrink-0 select-none">
+                  <span>{formatVideoTime(playerCurrentTime)}</span>
+                  <span className="text-white/40 mx-1">/</span>
+                  <span className="text-white/60">{formatVideoTime(playerDuration)}</span>
+                </div>
+                <div className="w-px h-4 bg-white/20 shrink-0" />
+                <div className="flex-1 relative flex items-center group">
+                  <input
+                    type="range"
+                    min="0"
+                    max={playerDuration || 100}
+                    step="0.1"
+                    value={playerCurrentTime}
+                    disabled={!isHost}
+                    onChange={(e) => handleSeekChange(Number(e.target.value))}
+                    className="w-full h-1 appearance-none bg-white/20 rounded cursor-pointer accent-red-600 focus:outline-none transition-all group-hover:h-1.5"
+                    style={{
+                      background: `linear-gradient(to right, #dc2626 ${(playerCurrentTime / (playerDuration || 1)) * 100}%, rgba(255,255,255,0.3) ${(playerCurrentTime / (playerDuration || 1)) * 100}%)`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
-        {/* ─ Focused stream video — always in DOM, hidden when not watching stream ─ */}
-        <video
-          ref={focusStreamRef}
-          autoPlay
-          playsInline
-          muted={isFocusingLocal} // mute local preview, not remote
-          className="w-full h-full object-contain absolute inset-0 transition-opacity duration-300"
-          style={{ opacity: isFocused ? 1 : 0, pointerEvents: isFocused ? 'auto' : 'none', zIndex: isFocused ? 1 : 0 }}
-        />
+            {/* Bottom-Right Stream Controls (Volume + Minimize + Fullscreen) */}
+            <div className="absolute bottom-4 right-4 z-30 pointer-events-auto flex items-center space-x-2 bg-black/80 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl">
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => {
+                    if (focusedStreamPeerId && focusedStreamPeerId !== 'main-video') {
+                      const next = focusedStreamVol === 0 ? 80 : 0;
+                      setFocusedStreamVol(next);
+                      if (focusStreamRef.current) focusStreamRef.current.volume = next / 100;
+                    } else {
+                      const next = mainVideoVol === 0 ? 80 : 0;
+                      setMainVideoVol(next);
+                      if (playerRef.current) playerRef.current.volume = next / 100;
+                    }
+                  }}
+                  className="text-white/80 hover:text-white transition-colors"
+                  title="Mute/Unmute Stream"
+                >
+                  {(focusedStreamPeerId && focusedStreamPeerId !== 'main-video' ? focusedStreamVol : mainVideoVol) === 0 ? (
+                    <VolumeX size={15} />
+                  ) : (
+                    <Volume2 size={15} />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={focusedStreamPeerId && focusedStreamPeerId !== 'main-video' ? focusedStreamVol : mainVideoVol}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (focusedStreamPeerId && focusedStreamPeerId !== 'main-video') {
+                      setFocusedStreamVol(val);
+                      if (focusStreamRef.current) focusStreamRef.current.volume = val / 100;
+                      try { localStorage.setItem(FOCUS_VOL_KEY, val); } catch {}
+                    } else {
+                      setMainVideoVol(val);
+                      if (playerRef.current) playerRef.current.volume = val / 100;
+                      try { localStorage.setItem(MAIN_VOL_KEY, val); } catch {}
+                    }
+                  }}
+                  className="w-16 h-1 appearance-none cursor-pointer accent-red-600 bg-white/30 rounded"
+                />
+                <span className="font-mono text-[10px] text-white/80 w-6 text-right">
+                  {focusedStreamPeerId && focusedStreamPeerId !== 'main-video' ? focusedStreamVol : mainVideoVol}%
+                </span>
+              </div>
 
-        {/* Bottom-Right Individual Stream Control Bar (Main Video Player) */}
-        {!isFocused && videoUrl && (
-          <div
-            className="absolute bottom-4 right-4 z-30 pointer-events-auto flex items-center space-x-2 bg-black/75 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-200"
-            style={{
-              opacity: showOverlays || activeDrawer ? 1 : 0,
-              pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
-            }}
-          >
-            {/* Main Video Volume Slider */}
-            <div className="flex items-center space-x-2">
+              <div className="w-px h-4 bg-white/20" />
+
+              {/* Minimize / Exit Focused Stream View Button */}
+              {focusedStreamPeerId && (
+                <button
+                  onClick={handleBackToVideo}
+                  className="text-white/80 hover:text-white hover:text-red-400 transition-colors p-1 flex items-center space-x-1"
+                  title="Minimize Stream / Return to Grid View"
+                >
+                  <Minimize2 size={15} />
+                  <span className="text-[10px] font-bold uppercase tracking-wider">Minimize</span>
+                </button>
+              )}
+
+              {/* Fullscreen Button */}
               <button
                 onClick={() => {
-                  const next = mainVideoVol === 0 ? 80 : 0;
-                  setMainVideoVol(next);
-                  if (playerRef.current) playerRef.current.volume = next / 100;
-                }}
-                className="text-white/80 hover:text-white transition-colors"
-                title={mainVideoVol === 0 ? 'Unmute Video' : 'Mute Video'}
-              >
-                {mainVideoVol === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
-              </button>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={mainVideoVol}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setMainVideoVol(val);
-                  if (playerRef.current) playerRef.current.volume = val / 100;
-                  try { localStorage.setItem(MAIN_VOL_KEY, val); } catch {}
-                }}
-                className="w-16 h-1 appearance-none cursor-pointer accent-red-600 bg-white/30 rounded"
-              />
-              <span className="font-mono text-[10px] text-white/80 w-6 text-right">{mainVideoVol}%</span>
-            </div>
-
-            <div className="w-px h-4 bg-white/20" />
-
-            {/* Fullscreen Button */}
-            <button
-              onClick={() => {
-                const target = mainCanvasRef.current || playerRef.current;
-                if (target) {
-                  if (document.fullscreenElement) {
-                    document.exitFullscreen().catch(() => {});
-                  } else {
-                    target.requestFullscreen().catch(() => {});
+                  const target = mainCanvasRef.current || playerRef.current;
+                  if (target) {
+                    if (document.fullscreenElement) {
+                      document.exitFullscreen().catch(() => {});
+                    } else {
+                      target.requestFullscreen().catch(() => {});
+                    }
                   }
-                }
-              }}
-              className="text-white/80 hover:text-white transition-colors p-1"
-              title="Toggle Fullscreen"
-            >
-              <Maximize2 size={15} />
-            </button>
-          </div>
-        )}
-
-        {/* Bottom-Right Individual Stream Control Bar (Focused Participant/Screen Share Stream) */}
-        {isFocused && (
-          <div className="absolute bottom-4 right-4 z-30 pointer-events-auto flex items-center space-x-2 bg-black/80 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-200">
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={() => {
-                  const next = focusedStreamVol === 0 ? 80 : 0;
-                  setFocusedStreamVol(next);
-                  if (focusStreamRef.current) focusStreamRef.current.volume = next / 100;
                 }}
-                className="text-white/80 hover:text-white transition-colors"
-                title={focusedStreamVol === 0 ? 'Unmute Stream' : 'Mute Stream'}
+                className="text-white/80 hover:text-white transition-colors p-1"
+                title="Toggle Native OS Fullscreen"
               >
-                {focusedStreamVol === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                <Maximize2 size={15} />
               </button>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={focusedStreamVol}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setFocusedStreamVol(val);
-                  if (focusStreamRef.current) focusStreamRef.current.volume = val / 100;
-                  try { localStorage.setItem(FOCUS_VOL_KEY, val); } catch {}
-                }}
-                className="w-16 h-1 appearance-none cursor-pointer accent-red-600 bg-white/30 rounded"
-              />
-              <span className="font-mono text-[10px] text-white/80 w-6 text-right">{focusedStreamVol}%</span>
             </div>
-
-            <div className="w-px h-4 bg-white/20" />
-
-            {/* Minimize / Exit Stream View Button */}
-            <button
-              onClick={handleBackToVideo}
-              className="text-white/80 hover:text-white hover:text-red-400 transition-colors p-1 flex items-center space-x-1"
-              title="Minimize Stream / Return to Main Video"
-            >
-              <Minimize2 size={15} />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Minimize</span>
-            </button>
-          </div>
+          </>
         )}
 
         {/* No video fallback */}
