@@ -6,8 +6,9 @@ export function useSessionRecorder() {
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
   const timerRef = useRef(null);
+  const audioCtxRef = useRef(null);
 
-  const startRecording = useCallback((streamToRecord) => {
+  const startRecording = useCallback((streamToRecord, additionalAudioStreams = []) => {
     if (!streamToRecord) {
       alert('No video/audio stream available to record.');
       return;
@@ -15,13 +16,43 @@ export function useSessionRecorder() {
 
     try {
       recordedChunksRef.current = [];
+      let finalStream = streamToRecord;
+
+      // Mix audio tracks if additional audio streams exist (e.g. remote peer streams)
+      const allAudioStreams = [streamToRecord, ...additionalAudioStreams].filter(Boolean);
+      const audioTracks = allAudioStreams.flatMap((s) => s.getAudioTracks()).filter((t) => t.readyState === 'live');
+
+      if (audioTracks.length > 0) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new AudioCtx();
+          audioCtxRef.current = ctx;
+          const dest = ctx.createMediaStreamDestination();
+
+          allAudioStreams.forEach((st) => {
+            if (st.getAudioTracks().length > 0) {
+              const src = ctx.createMediaStreamSource(st);
+              src.connect(dest);
+            }
+          });
+
+          const videoTrack = streamToRecord.getVideoTracks()[0];
+          const combinedTracks = [...dest.stream.getAudioTracks()];
+          if (videoTrack) combinedTracks.push(videoTrack);
+
+          finalStream = new MediaStream(combinedTracks);
+        } catch (mixErr) {
+          console.warn('[Recorder] Web Audio mix warning, using direct stream:', mixErr.message);
+        }
+      }
+
       const options = { mimeType: 'video/webm;codecs=vp9,opus' };
       let mediaRecorder;
 
       if (MediaRecorder.isTypeSupported(options.mimeType)) {
-        mediaRecorder = new MediaRecorder(streamToRecord, options);
+        mediaRecorder = new MediaRecorder(finalStream, options);
       } else {
-        mediaRecorder = new MediaRecorder(streamToRecord);
+        mediaRecorder = new MediaRecorder(finalStream);
       }
 
       mediaRecorderRef.current = mediaRecorder;
@@ -44,6 +75,8 @@ export function useSessionRecorder() {
         setTimeout(() => {
           document.body.removeChild(a);
           window.URL.revokeObjectURL(url);
+          audioCtxRef.current?.close();
+          audioCtxRef.current = null;
         }, 100);
       };
 
@@ -71,11 +104,11 @@ export function useSessionRecorder() {
     }
   }, [isRecording]);
 
-  const toggleRecording = useCallback((streamToRecord) => {
+  const toggleRecording = useCallback((streamToRecord, additionalAudioStreams = []) => {
     if (isRecording) {
       stopRecording();
     } else {
-      startRecording(streamToRecord);
+      startRecording(streamToRecord, additionalAudioStreams);
     }
   }, [isRecording, startRecording, stopRecording]);
 

@@ -89,6 +89,13 @@ export function setupSocketIO(server) {
       }
     });
 
+    // Video Change Event (Host -> All Room Participants)
+    socket.on('video-change', (payload) => {
+      if (socket.roomId) {
+        io.to(socket.roomId).emit('video-change', payload);
+      }
+    });
+
     // Chat Messages
     socket.on('chat-message', (payload) => {
       if (socket.roomId) {

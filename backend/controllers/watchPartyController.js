@@ -129,3 +129,42 @@ export const getWatchPartyByCode = async (req, res) => {
     res.status(500).json({ error: error.message || 'Failed to resolve invite code' });
   }
 };
+
+// PUT /api/watch-parties/:id/video - Update active video for watch party
+export const updateWatchPartyVideo = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { videoId } = req.body;
+
+    if (!videoId) {
+      return res.status(400).json({ error: 'videoId is required' });
+    }
+
+    // Update session record in DB if present
+    const { data: updatedSession, error: updateErr } = await supabase
+      .from('watch_parties')
+      .update({ video_id: videoId })
+      .eq('id', id)
+      .select('*, videos(*, users(*))')
+      .maybeSingle();
+
+    if (updateErr) {
+      console.warn('[WatchParty] Video update DB warning:', updateErr.message);
+    }
+
+    // Fetch video details
+    const { data: videoData } = await supabase
+      .from('videos')
+      .select('*, users(*)')
+      .eq('id', videoId)
+      .maybeSingle();
+
+    return res.json({
+      session: updatedSession || { id, video_id: videoId },
+      video: videoData,
+    });
+  } catch (error) {
+    console.error('updateWatchPartyVideo error:', error);
+    res.status(500).json({ error: error.message || 'Failed to update watch party video' });
+  }
+};

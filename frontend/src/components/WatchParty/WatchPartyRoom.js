@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { Users, MessageSquare, ChevronRight, Tv } from 'lucide-react';
+import { Users, MessageSquare, ChevronRight, Tv, Search } from 'lucide-react';
 import VideoCallGrid from './VideoCallGrid';
 import ControlDock from './ControlDock';
 import ChatPanel from './ChatPanel';
+import ChangeVideoModal from './ChangeVideoModal';
+import axiosInstance from '../../lib/axiosInstance';
 
 import { useWatchPartySignaling } from '../../lib/useWatchPartySignaling';
 import { useWebRTC } from '../../lib/useWebRTC';
@@ -48,6 +50,12 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     if (activeDrawer === 'chat') setHasUnreadMessages(false);
   }, [activeDrawer]);
 
+  const [currentVideoData, setCurrentVideoData] = useState(videoData);
+  useEffect(() => { if (videoData) setCurrentVideoData(videoData); }, [videoData]);
+
+  const [isChangeVideoOpen, setIsChangeVideoOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+
   const hostId = sessionData?.host_id;
   const isHost = !hostId || hostId === (user?.uid || user?.id);
 
@@ -60,12 +68,50 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     socketIdRef,
     sendSignal,
     sendVideoSync,
+    sendVideoChange,
     sendChatMessage,
     sendReaction,
     updateUserStatus,
     registerSignalHandler,
     registerVideoSyncHandler,
+    registerVideoChangeHandler,
   } = useWatchPartySignaling(sessionData?.id, user);
+
+  // Real-time video change listener for all room participants
+  useEffect(() => {
+    registerVideoChangeHandler(({ videoData: newVideo }) => {
+      if (newVideo) {
+        console.log('[WatchParty] Video updated in room:', newVideo.title);
+        setCurrentVideoData(newVideo);
+        if (playerRef.current) {
+          playerRef.current.currentTime = 0;
+          playerRef.current.play().catch(() => {});
+        }
+        setFocusedStreamPeerId(null);
+        setToastMessage(`Party video updated to "${newVideo.title}"`);
+        setTimeout(() => setToastMessage(null), 4500);
+      }
+    });
+  }, [registerVideoChangeHandler]);
+
+  const handleSelectNewVideo = async (newVideo) => {
+    try {
+      setCurrentVideoData(newVideo);
+      if (playerRef.current) {
+        playerRef.current.currentTime = 0;
+        playerRef.current.play().catch(() => {});
+      }
+      sendVideoChange(newVideo.id, newVideo);
+
+      if (sessionData?.id) {
+        axiosInstance.put(`/api/watch-parties/${sessionData.id}/video`, { videoId: newVideo.id }).catch(() => {});
+      }
+      setToastMessage(`Updated party video to "${newVideo.title}"`);
+      setTimeout(() => setToastMessage(null), 4500);
+    } catch (err) {
+      console.warn('[WatchParty] Failed to update party video:', err);
+    }
+  };
 
   // ── WebRTC ───────────────────────────────────────────────────────────────────
   const {
@@ -125,20 +171,52 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     };
   }, []);
 
-  // Video sync
+  // Video sync with drift correction & host heartbeat
   useEffect(() => {
     registerVideoSyncHandler(({ action, currentTime }) => {
       const player = playerRef.current;
       if (!player) return;
-      if (action === 'play')  { player.currentTime = currentTime; player.play().catch(console.error); }
-      if (action === 'pause') { player.currentTime = currentTime; player.pause(); }
-      if (action === 'seek')  { player.currentTime = currentTime; }
+      if (action === 'play') {
+        if (Math.abs(player.currentTime - currentTime) > 0.5) player.currentTime = currentTime;
+        player.play().catch(console.error);
+      } else if (action === 'pause') {
+        if (Math.abs(player.currentTime - currentTime) > 0.5) player.currentTime = currentTime;
+        player.pause();
+      } else if (action === 'seek') {
+        player.currentTime = currentTime;
+      } else if (action === 'ping') {
+        // Auto-correct guest playback drift if > 1.5s out of sync with host
+        if (Math.abs(player.currentTime - currentTime) > 1.5) {
+          console.log(`[VideoSync] Correcting playback drift (${player.currentTime.toFixed(1)}s -> ${currentTime.toFixed(1)}s)`);
+          player.currentTime = currentTime;
+        }
+      }
     });
   }, [registerVideoSyncHandler]);
 
+  // Periodic host sync pulse every 5 seconds to keep all guests in tight sync
+  useEffect(() => {
+    if (!isHost) return;
+    const interval = setInterval(() => {
+      if (playerRef.current && !playerRef.current.paused) {
+        sendVideoSync('ping', playerRef.current.currentTime, true);
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [isHost, sendVideoSync]);
+
+  const lastSeekRef = useRef(0);
   const handleHostPlay  = () => { if (isHost && playerRef.current) sendVideoSync('play',  playerRef.current.currentTime, true); };
   const handleHostPause = () => { if (isHost && playerRef.current) sendVideoSync('pause', playerRef.current.currentTime, true); };
-  const handleHostSeek  = () => { if (isHost && playerRef.current) sendVideoSync('seek',  playerRef.current.currentTime, true); };
+  const handleHostSeek  = () => {
+    if (isHost && playerRef.current) {
+      const now = Date.now();
+      if (now - lastSeekRef.current > 300) {
+        lastSeekRef.current = now;
+        sendVideoSync('seek', playerRef.current.currentTime, true);
+      }
+    }
+  };
 
   // Sync presence status
   useEffect(() => {
@@ -167,9 +245,14 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
   // Attach focused stream to dedicated <video> element whenever it changes
   useEffect(() => {
     if (focusStreamRef.current) {
-      focusStreamRef.current.srcObject = focusedStream || null;
       if (focusedStream) {
-        focusStreamRef.current.play().catch(() => {});
+        focusStreamRef.current.srcObject = null;
+        focusStreamRef.current.srcObject = focusedStream;
+        focusStreamRef.current.play().catch((err) => {
+          console.warn('[Room] Focus stream play warning:', err.message);
+        });
+      } else {
+        focusStreamRef.current.srcObject = null;
       }
     }
   }, [focusedStream]);
@@ -201,8 +284,9 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
   };
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-  const videoUrl = videoData?.filepath
-    ? (videoData.filepath.startsWith('http') ? videoData.filepath : `${API}/${videoData.filepath}`)
+  const activeVideo = currentVideoData || videoData;
+  const videoUrl = activeVideo?.filepath
+    ? (activeVideo.filepath.startsWith('http') ? activeVideo.filepath : `${API}/${activeVideo.filepath}`)
     : null;
 
   const handleSelectTab = (tab) => {
@@ -219,17 +303,17 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
       style={{ fontFamily: "'Inter', -apple-system, sans-serif" }}
     >
       <Head>
-        <title>Watch Party — {videoData?.title || 'MyTube'}</title>
+        <title>Watch Party — {activeVideo?.title || 'MyTube'}</title>
       </Head>
 
       {/* ── MAIN VIDEO CANVAS ── */}
       <div className="flex-1 h-full relative bg-black flex items-center justify-center min-w-0">
 
-        {/* ─ Main movie player — always in DOM, hidden when focused on stream ─ */}
+        {/* ─ Main movie player — controls restricted to Host only, hidden when focused on stream ─ */}
         <video
           ref={playerRef}
           src={videoUrl || undefined}
-          controls
+          controls={isHost}
           playsInline
           preload="auto"
           onLoadedMetadata={(e) => {
@@ -243,10 +327,14 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
               const saved = localStorage.getItem('mytube_video_volume') ?? localStorage.getItem(VIDEO_VOL_KEY);
               if (saved !== null) e.target.volume = Math.max(0, Math.min(100, Number(saved))) / 100;
             } catch {}
-            handleHostPlay();
+            if (isHost) handleHostPlay();
           }}
-          onPause={handleHostPause}
-          onSeeked={handleHostSeek}
+          onPause={() => {
+            if (isHost) handleHostPause();
+          }}
+          onSeeked={() => {
+            if (isHost) handleHostSeek();
+          }}
           onVolumeChange={(e) => {
             try {
               if (!e.target.muted) {
@@ -257,7 +345,11 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
             } catch {}
           }}
           className="w-full h-full object-contain absolute inset-0 transition-opacity duration-300"
-          style={{ opacity: isFocused ? 0 : 1, pointerEvents: isFocused ? 'none' : 'auto', zIndex: isFocused ? 0 : 1 }}
+          style={{
+            opacity: isFocused ? 0 : 1,
+            pointerEvents: isFocused || !isHost ? 'none' : 'auto',
+            zIndex: isFocused ? 0 : 1,
+          }}
         />
 
         {/* ─ Focused stream video — always in DOM, hidden when not watching stream ─ */}
@@ -290,7 +382,7 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           ))}
         </div>
 
-        {/* Title Bar */}
+        {/* ── TOP BAR OVERLAY WITH SLEEK HOST VIDEO SEARCH ── */}
         <div
           className="absolute top-0 left-0 right-0 z-30 pointer-events-none transition-all duration-300"
           style={{
@@ -298,11 +390,12 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
             transform: showOverlays || activeDrawer ? 'translateY(0)' : 'translateY(-100%)',
           }}
         >
-          <div className="flex items-center justify-between px-5 py-3 bg-gradient-to-b from-black/80 to-transparent">
+          <div className="flex items-center justify-between px-5 py-3 bg-gradient-to-b from-black/90 via-black/40 to-transparent gap-4">
+            {/* Left: Video Title */}
             {isFocused ? (
-              <div className="flex items-center space-x-3 pointer-events-auto">
+              <div className="flex items-center space-x-3 pointer-events-auto shrink-0">
                 <div className="w-2 h-2 bg-red-600 animate-pulse rounded-full" />
-                <span className="text-white text-xs font-bold truncate">
+                <span className="text-white text-xs font-bold truncate max-w-[180px] sm:max-w-xs">
                   Watching {focusedPeerInfo?.name || 'Participant'}&apos;s Stream
                 </span>
                 <button
@@ -315,23 +408,32 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center space-x-3">
-                <div className="w-1.5 h-1.5 bg-red-600 animate-pulse rounded-full" />
-                <div>
-                  <h1 className="text-white text-xs font-bold tracking-tight truncate max-w-xs">
-                    {videoData?.title || 'Watch Party'}
-                  </h1>
-                  <p className="text-gray-400 text-[10px] font-medium">
-                    {isHost ? 'You control playback' : 'Synced to host'}
-                  </p>
-                </div>
+              <div className="flex items-center space-x-2.5 shrink-0">
+                <div className="w-2 h-2 bg-red-600 animate-pulse rounded-full" />
+                <h1 className="text-white text-xs sm:text-sm font-bold tracking-tight truncate max-w-[160px] sm:max-w-xs">
+                  {activeVideo?.title || 'Watch Party'}
+                </h1>
               </div>
             )}
 
+            {/* Center: Sleek Host Video Search Bar */}
+            {isHost && (
+              <div
+                onClick={() => setIsChangeVideoOpen(true)}
+                className="pointer-events-auto flex items-center space-x-2.5 bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/20 hover:border-red-500/60 px-4 py-2 rounded-full text-white/80 hover:text-white shadow-2xl cursor-pointer transition-all duration-200 group w-64 sm:w-80 md:w-96 shrink"
+              >
+                <Search size={14} className="text-gray-400 group-hover:text-red-500 transition-colors shrink-0" />
+                <span className="text-xs font-medium text-gray-300 group-hover:text-white truncate">
+                  Search video to play in party...
+                </span>
+              </div>
+            )}
+
+            {/* Right: Members Count */}
             {!activeDrawer && (
               <button
                 onClick={() => setActiveDrawer('people')}
-                className="pointer-events-auto flex items-center space-x-2 text-white text-[11px] font-bold tracking-wide border border-white/20 bg-black/50 px-3 py-1.5 hover:bg-black/70 transition-colors"
+                className="pointer-events-auto flex items-center space-x-2 text-white text-[11px] font-bold tracking-wide border border-white/20 bg-black/50 px-3 py-1.5 hover:bg-black/70 transition-colors shrink-0"
                 style={{ borderRadius: 4 }}
               >
                 <Users size={13} className="text-red-400" />
@@ -364,10 +466,11 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
             onToggleVideo={toggleVideo}
             onToggleScreenShare={toggleScreenShare}
             onSendReaction={sendReaction}
-            onToggleRecording={() => toggleRecording(localStream || screenStream)}
+            onToggleRecording={() => toggleRecording(localStream || screenStream, Object.values(remoteStreams))}
             onSelectTab={handleSelectTab}
             onLeaveCall={() => router.push(videoData?.id ? `/watch/${videoData.id}` : '/')}
             onVideoVolumeChange={handleVideoVolumeChange}
+            onChangeVideo={() => setIsChangeVideoOpen(true)}
           />
         </div>
       </div>
@@ -443,6 +546,22 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           </>
         )}
       </div>
+
+      {/* Floating Toast Alert for Room Video Updates */}
+      {toastMessage && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-black/80 text-white text-xs font-semibold px-4 py-2.5 rounded-full border border-white/20 shadow-2xl backdrop-blur-xl flex items-center space-x-2 animate-bounce">
+          <Tv size={14} className="text-red-600 shrink-0" />
+          <span className="truncate max-w-sm">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Host Change Video Search Modal */}
+      <ChangeVideoModal
+        isOpen={isChangeVideoOpen}
+        onClose={() => setIsChangeVideoOpen(false)}
+        currentVideoId={activeVideo?.id}
+        onSelectVideo={handleSelectNewVideo}
+      />
     </div>
   );
 }

@@ -18,14 +18,11 @@ export function useWatchPartySignaling(roomId, currentUser) {
 
   const onSignalRef = useRef(null);
   const onVideoSyncRef = useRef(null);
+  const onVideoChangeRef = useRef(null);
 
-  const registerSignalHandler = useCallback((handler) => {
-    onSignalRef.current = handler;
-  }, []);
-
-  const registerVideoSyncHandler = useCallback((handler) => {
-    onVideoSyncRef.current = handler;
-  }, []);
+  const registerSignalHandler = useCallback((fn) => { onSignalRef.current = fn; }, []);
+  const registerVideoSyncHandler = useCallback((fn) => { onVideoSyncRef.current = fn; }, []);
+  const registerVideoChangeHandler = useCallback((fn) => { onVideoChangeRef.current = fn; }, []);
 
   useEffect(() => {
     if (!roomId) return;
@@ -66,6 +63,10 @@ export function useWatchPartySignaling(roomId, currentUser) {
       onVideoSyncRef.current?.(payload);
     });
 
+    socket.on('video-change', (payload) => {
+      onVideoChangeRef.current?.(payload);
+    });
+
     socket.on('chat-message', (payload) => {
       setChatMessages((prev) => [...prev, payload]);
     });
@@ -80,68 +81,88 @@ export function useWatchPartySignaling(roomId, currentUser) {
       }, REACTION_TTL);
     });
 
-    // ── Supabase Realtime fallback ────────────────────────────────────────────
-    const channelName = `watch-party-${roomId}`;
-    const userKey = currentUser?.uid || currentUser?.id || `user-${Math.random().toString(36).slice(2, 9)}`;
+    // Function to lazily initialize Supabase Realtime fallback if Socket.io fails
+    const initSupabaseFallback = () => {
+      if (supabaseChannelRef.current) return;
+      const channelName = `watch-party-${roomId}`;
+      const userKey = currentUser?.uid || currentUser?.id || `user-${Math.random().toString(36).slice(2, 9)}`;
 
-    const supabaseChannel = supabase.channel(channelName, {
-      config: {
-        broadcast: { self: true, ack: false },
-        presence: { key: userKey },
-      },
+      console.warn('[Signaling] Socket.io unavailable. Initializing Supabase Realtime fallback channel...');
+      const supabaseChannel = supabase.channel(channelName, {
+        config: {
+          broadcast: { self: true, ack: false },
+          presence: { key: userKey },
+        },
+      });
+      supabaseChannelRef.current = supabaseChannel;
+
+      supabaseChannel.on('presence', { event: 'sync' }, () => {
+        if (!socket.connected) {
+          const state = supabaseChannel.presenceState();
+          const activeUsers = Object.values(state).flatMap((arr) => arr);
+          setParticipants(activeUsers);
+        }
+      });
+
+      supabaseChannel.on('broadcast', { event: 'webrtc-signal' }, ({ payload }) => {
+        if (!socket.connected) onSignalRef.current?.(payload);
+      });
+
+      supabaseChannel.on('broadcast', { event: 'video-sync' }, ({ payload }) => {
+        if (!socket.connected) onVideoSyncRef.current?.(payload);
+      });
+
+      supabaseChannel.on('broadcast', { event: 'video-change' }, ({ payload }) => {
+        if (!socket.connected) onVideoChangeRef.current?.(payload);
+      });
+
+      supabaseChannel.on('broadcast', { event: 'chat-message' }, ({ payload }) => {
+        if (!socket.connected) setChatMessages((prev) => [...prev, payload]);
+      });
+
+      supabaseChannel.on('broadcast', { event: 'floating-reaction' }, ({ payload }) => {
+        if (!socket.connected) {
+          const id = Date.now() + Math.random();
+          const entry = { ...payload, id };
+          setReactions((prev) => [...prev, entry]);
+          setTimeout(() => {
+            setReactions((prev) => prev.filter((r) => r.id !== id));
+          }, REACTION_TTL);
+        }
+      });
+
+      supabaseChannel.subscribe(async (status) => {
+        if (status === 'SUBSCRIBED' && !socket.connected) {
+          setIsSubscribed(true);
+          await supabaseChannel.track({
+            id: userKey,
+            name: currentUser?.name || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Guest',
+            avatarUrl: currentUser?.avatar_url || currentUser?.photoURL || '',
+            isMuted: true,
+            isVideoOff: false,
+            isScreenSharing: false,
+            handRaised: false,
+            joinedAt: new Date().toISOString(),
+          });
+        }
+      });
+    };
+
+    socket.on('connect_error', () => {
+      console.warn('[Signaling] Socket.io connection error');
+      initSupabaseFallback();
     });
-    supabaseChannelRef.current = supabaseChannel;
 
-    supabaseChannel.on('presence', { event: 'sync' }, () => {
-      if (!socket.connected) {
-        const state = supabaseChannel.presenceState();
-        const activeUsers = Object.values(state).flatMap((arr) => arr);
-        setParticipants(activeUsers);
-      }
-    });
-
-    supabaseChannel.on('broadcast', { event: 'webrtc-signal' }, ({ payload }) => {
-      if (!socket.connected) onSignalRef.current?.(payload);
-    });
-
-    supabaseChannel.on('broadcast', { event: 'video-sync' }, ({ payload }) => {
-      if (!socket.connected) onVideoSyncRef.current?.(payload);
-    });
-
-    supabaseChannel.on('broadcast', { event: 'chat-message' }, ({ payload }) => {
-      if (!socket.connected) setChatMessages((prev) => [...prev, payload]);
-    });
-
-    supabaseChannel.on('broadcast', { event: 'floating-reaction' }, ({ payload }) => {
-      if (!socket.connected) {
-        const id = Date.now() + Math.random();
-        const entry = { ...payload, id };
-        setReactions((prev) => [...prev, entry]);
-        setTimeout(() => {
-          setReactions((prev) => prev.filter((r) => r.id !== id));
-        }, REACTION_TTL);
-      }
-    });
-
-    supabaseChannel.subscribe(async (status) => {
-      if (status === 'SUBSCRIBED' && !socket.connected) {
-        setIsSubscribed(true);
-        await supabaseChannel.track({
-          id: userKey,
-          name: currentUser?.name || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Guest',
-          avatarUrl: currentUser?.avatar_url || currentUser?.photoURL || '',
-          isMuted: true,
-          isVideoOff: false,
-          isScreenSharing: false,
-          handRaised: false,
-          joinedAt: new Date().toISOString(),
-        });
-      }
+    socket.on('reconnect_failed', () => {
+      console.warn('[Signaling] Socket.io reconnection failed');
+      initSupabaseFallback();
     });
 
     return () => {
       socket.disconnect();
-      supabaseChannel.unsubscribe();
+      if (supabaseChannelRef.current) {
+        supabaseChannelRef.current.unsubscribe();
+      }
       socketRef.current = null;
       supabaseChannelRef.current = null;
       socketIdRef.current = null;
@@ -177,6 +198,21 @@ export function useWatchPartySignaling(roomId, currentUser) {
       socketRef.current.emit('video-sync', payload);
     } else if (supabaseChannelRef.current) {
       supabaseChannelRef.current.send({ type: 'broadcast', event: 'video-sync', payload });
+    }
+  }, [currentUser]);
+
+  const sendVideoChange = useCallback((videoId, videoData) => {
+    const payload = {
+      senderId: socketIdRef.current || currentUser?.uid,
+      senderName: currentUser?.name || currentUser?.displayName || 'Host',
+      videoId,
+      videoData,
+      timestamp: Date.now(),
+    };
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('video-change', payload);
+    } else if (supabaseChannelRef.current) {
+      supabaseChannelRef.current.send({ type: 'broadcast', event: 'video-change', payload });
     }
   }, [currentUser]);
 
@@ -236,10 +272,12 @@ export function useWatchPartySignaling(roomId, currentUser) {
     socketIdRef, // expose ref so useWebRTC can read live value
     sendSignal,
     sendVideoSync,
+    sendVideoChange,
     sendChatMessage,
     sendReaction,
     updateUserStatus,
     registerSignalHandler,
     registerVideoSyncHandler,
+    registerVideoChangeHandler,
   };
 }

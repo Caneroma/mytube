@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   Mic, MicOff, Video, VideoOff, Monitor, Smile,
   MessageSquare, Users, Disc, Share2, Check, PhoneOff,
-  Volume2, VolumeX,
+  Volume2, VolumeX, Film,
 } from 'lucide-react';
 
 const VIDEO_VOL_KEY = 'watch_party_video_volume';
@@ -13,7 +13,7 @@ export default function ControlDock({
   activeTab, hasUnreadMessages = false,
   onToggleMute, onToggleVideo, onToggleScreenShare,
   onSendReaction, onToggleRecording, onSelectTab, onLeaveCall,
-  onVideoVolumeChange,
+  onVideoVolumeChange, onChangeVideo,
 }) {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showVolSlider, setShowVolSlider] = useState(false);

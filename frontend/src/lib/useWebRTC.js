@@ -6,16 +6,26 @@ const ICE_SERVERS = {
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun3.l.google.com:19302' },
-    {
-      urls: 'turn:openrelay.metered.ca:80',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turn:openrelay.metered.ca:443',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
+    ...(process.env.NEXT_PUBLIC_TURN_URL
+      ? [
+          {
+            urls: process.env.NEXT_PUBLIC_TURN_URL,
+            username: process.env.NEXT_PUBLIC_TURN_USERNAME || '',
+            credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || '',
+          },
+        ]
+      : [
+          {
+            urls: 'turn:openrelay.metered.ca:80',
+            username: 'openrelayproject',
+            credential: 'openrelayproject',
+          },
+          {
+            urls: 'turn:openrelay.metered.ca:443',
+            username: 'openrelayproject',
+            credential: 'openrelayproject',
+          },
+        ]),
   ],
 };
 
@@ -206,34 +216,64 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
       setScreenStream(null);
       setIsScreenSharing(false);
 
-      // Restore camera track in all PCs
+      // Restore camera track in all PCs & renegotiate
       const cam = localStreamRef.current?.getVideoTracks()[0];
-      Object.values(peerConnections.current).forEach(pc => {
+      for (const [peerId, pc] of Object.entries(peerConnections.current)) {
         const videoSender = getVideoSender(pc);
-        if (videoSender) videoSender.replaceTrack(cam || null);
-      });
+        if (videoSender) await videoSender.replaceTrack(cam || null);
+        if (pc.signalingState === 'stable') {
+          try {
+            makingOffer.current[peerId] = true;
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            sendSignal(peerId, 'offer', offer);
+          } catch (e) {
+            makingOffer.current[peerId] = false;
+          }
+        }
+      }
     } else {
       try {
         const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
         screenStreamRef.current = display;
         const screenTrack = display.getVideoTracks()[0];
 
-        // Swap video track to screen track on existing video sender
-        Object.values(peerConnections.current).forEach(pc => {
+        // Swap video track to screen track on existing video sender & renegotiate
+        for (const [peerId, pc] of Object.entries(peerConnections.current)) {
           const videoSender = getVideoSender(pc);
-          if (videoSender) videoSender.replaceTrack(screenTrack);
-        });
+          if (videoSender) await videoSender.replaceTrack(screenTrack);
+          if (pc.signalingState === 'stable') {
+            try {
+              makingOffer.current[peerId] = true;
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              sendSignal(peerId, 'offer', offer);
+            } catch (e) {
+              makingOffer.current[peerId] = false;
+            }
+          }
+        }
 
         // Auto-stop when user closes browser share dialog
-        screenTrack.onended = () => {
+        screenTrack.onended = async () => {
           screenStreamRef.current = null;
           setScreenStream(null);
           setIsScreenSharing(false);
           const cam = localStreamRef.current?.getVideoTracks()[0];
-          Object.values(peerConnections.current).forEach(pc => {
+          for (const [peerId, pc] of Object.entries(peerConnections.current)) {
             const videoSender = getVideoSender(pc);
-            if (videoSender) videoSender.replaceTrack(cam || null);
-          });
+            if (videoSender) await videoSender.replaceTrack(cam || null);
+            if (pc.signalingState === 'stable') {
+              try {
+                makingOffer.current[peerId] = true;
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                sendSignal(peerId, 'offer', offer);
+              } catch (e) {
+                makingOffer.current[peerId] = false;
+              }
+            }
+          }
         };
 
         setScreenStream(display);
@@ -242,7 +282,7 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
         console.warn('[WebRTC] Screen share canceled:', err.message);
       }
     }
-  }, [isScreenSharing]);
+  }, [isScreenSharing, sendSignal]);
 
   // ─── Get or Create Peer Connection ───────────────────────────────────────────
   const getOrCreatePC = useCallback((peerId) => {
@@ -270,9 +310,21 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
       if (candidate) sendSignal(peerId, 'ice-candidate', candidate);
     };
 
-    pc.oniceconnectionstatechange = () => {
+    pc.oniceconnectionstatechange = async () => {
       console.log(`[WebRTC] ICE [${peerId}]:`, pc.iceConnectionState);
-      if (pc.iceConnectionState === 'failed') pc.restartIce();
+      if (pc.iceConnectionState === 'failed') {
+        console.log(`[WebRTC] ICE failed for ${peerId}, restarting ICE & renegotiating offer...`);
+        try {
+          pc.restartIce();
+          makingOffer.current[peerId] = true;
+          const offer = await pc.createOffer({ iceRestart: true });
+          await pc.setLocalDescription(offer);
+          sendSignal(peerId, 'offer', offer);
+        } catch (err) {
+          makingOffer.current[peerId] = false;
+          console.warn(`[WebRTC] ICE restart offer error for ${peerId}:`, err.message);
+        }
+      }
     };
 
     pc.onsignalingstatechange = () =>
@@ -343,11 +395,32 @@ export function useWebRTC(roomId, currentUser, sendSignal, registerSignalHandler
             return;
           }
           console.log('[WebRTC] Glare: polite rolling back for', peerId);
-          await pc.setLocalDescription({ type: 'rollback' });
+          try {
+            await pc.setLocalDescription({ type: 'rollback' });
+          } catch {}
           makingOffer.current[peerId] = false;
         }
 
-        await pc.setRemoteDescription(new RTCSessionDescription(data));
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(data));
+        } catch (sdpErr) {
+          if (
+            sdpErr.message?.includes('m-lines') ||
+            sdpErr.message?.includes('order') ||
+            sdpErr.message?.includes('state')
+          ) {
+            console.warn('[WebRTC] SDP m-line mismatch detected. Recreating PeerConnection for:', peerId);
+            try { pc.close(); } catch {}
+            delete peerConnections.current[peerId];
+            const freshPC = getOrCreatePC(peerId);
+            await freshPC.setRemoteDescription(new RTCSessionDescription(data));
+            const answer = await freshPC.createAnswer();
+            await freshPC.setLocalDescription(answer);
+            sendSignal(peerId, 'answer', answer);
+            return;
+          }
+          throw sdpErr;
+        }
 
         for (const c of pendingCandidates.current[peerId] || []) {
           await pc.addIceCandidate(new RTCIceCandidate(c)).catch(e =>

@@ -44,9 +44,10 @@ export default function ParticipantTile({
 
   useEffect(() => {
     if (videoRef.current && stream) {
-      if (videoRef.current.srcObject !== stream) videoRef.current.srcObject = stream;
+      videoRef.current.srcObject = stream;
+      videoRef.current.play().catch(() => {});
     }
-  }, [stream, showAsVideoTile]);
+  }, [stream, showAsVideoTile, isScreenSharing]);
 
   useEffect(() => {
     if (!audioRef.current || isLocal || !stream) return;
