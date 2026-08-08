@@ -9,6 +9,7 @@ import Layout from '../../components/Layout';
 import Comments from '../../components/Comments';
 import CustomVideoPlayer from '../../components/Player/CustomVideoPlayer';
 import DownloadButton from '../../components/DownloadButton';
+import VideoCard from '../../components/VideoCard';
 import axiosInstance from '../../lib/axiosInstance';
 import { useUser } from '../../lib/AuthContext';
 
