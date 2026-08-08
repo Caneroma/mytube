@@ -363,20 +363,19 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     }
   }, [focusedStream]);
 
-  // AUTO-CLEAR: if the focused peer stops screen sharing or leaves, automatically return all viewers to main video
+  // AUTO-CLEAR: if the focused participant leaves or stops streaming, return to main party video
   useEffect(() => {
-    if (!focusedStreamPeerId) return;
+    if (!focusedStreamPeerId || focusedStreamPeerId === 'main-video') return;
 
-    // Check if the focused participant is still screen sharing
-    const isPeerScreenSharing = isFocusingLocal
-      ? isScreenSharing
-      : Boolean(focusedPeerInfo?.isScreenSharing);
+    const isPeerPresent = isFocusingLocal
+      ? Boolean(localStream || screenStream)
+      : Boolean(matchingFocusedPeer && (remoteStreams[matchingFocusedPeer.socketId] || remoteStreams[matchingFocusedPeer.id] || remoteStreams[focusedStreamPeerId]));
 
-    if (!isPeerScreenSharing) {
-      console.log('[Room] Focused streamer stopped sharing — returning to main video');
+    if (!isPeerPresent) {
+      console.log('[Room] Focused participant left or stopped streaming — returning to main party video');
       setFocusedStreamPeerId(null);
     }
-  }, [focusedStreamPeerId, isFocusingLocal, isScreenSharing, focusedPeerInfo?.isScreenSharing]);
+  }, [focusedStreamPeerId, isFocusingLocal, localStream, screenStream, remoteStreams, matchingFocusedPeer]);
 
   // Active video streams in the room (screen shares or cameras)
   const activeStreams = React.useMemo(() => {
@@ -415,17 +414,31 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     return list;
   }, [participants, user, socketId, isScreenSharing, isVideoOff, screenStream, localStream, remoteStreams, isMuted]);
 
-  const isGridView = activeStreams.length > 0 && focusedStreamPeerId === null;
+  const [viewMode, setViewMode] = useState('video'); // 'video' | 'grid' | 'focus'
 
   // Handle focus toggle from member tile
   const handleFocusStream = (peerId) => {
-    setFocusedStreamPeerId((prev) => (prev === peerId ? null : peerId));
+    if (!peerId || peerId === 'main-video') {
+      setFocusedStreamPeerId(null);
+      setViewMode('video');
+      return;
+    }
+    setFocusedStreamPeerId(peerId);
+    setViewMode('focus');
   };
 
-  // Back to main video
+  // Back to main party video
   const handleBackToVideo = () => {
     if (focusStreamRef.current) focusStreamRef.current.srcObject = null;
     setFocusedStreamPeerId(null);
+    setViewMode('video');
+  };
+
+  // Switch to grid view
+  const handleSwitchToGrid = () => {
+    if (focusStreamRef.current) focusStreamRef.current.srcObject = null;
+    setFocusedStreamPeerId(null);
+    setViewMode('grid');
   };
 
   const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -442,6 +455,7 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
   const isFocused = Boolean(focusedStreamPeerId && focusedStream);
 
   const handleCanvasClick = (e) => {
+    if (viewMode === 'grid') return; // Grid view click handling handled per tile
     if (!isHost || isFocused || !playerRef.current) return;
     if (e.target.closest('button, input, select, textarea, a, .pointer-events-auto')) return;
     if (playerRef.current.paused) {
@@ -468,41 +482,48 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
         ref={mainCanvasRef}
         onClick={handleCanvasClick}
         className={`flex-1 h-full relative bg-black flex items-center justify-center min-w-0 ${
-          isHost && !isFocused ? 'cursor-pointer' : ''
+          isHost && viewMode === 'video' && !isFocused ? 'cursor-pointer' : ''
         }`}
       >
-        {isGridView ? (
-          /* ── CO-WATCHING SPLIT GRID VIEW (MYTUBE VIDEO + ACTIVE SCREEN SHARES/CAMERAS) ── */
-          <div className="w-full h-full p-4 sm:p-6 flex flex-col md:flex-row items-center justify-center gap-4 sm:gap-6 bg-black/90 overflow-y-auto z-10 max-w-7xl mx-auto">
-            {/* Tile 1: MyTube Video Player Card */}
-            <div className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border border-white/20 shadow-2xl flex items-center justify-center group shrink-0">
+        {viewMode === 'grid' ? (
+          /* ── GRID VIEW (MYTUBE VIDEO + PARTICIPANT STREAMS) ── */
+          <div className="w-full h-full p-4 sm:p-6 flex flex-col md:flex-row items-center justify-center gap-4 sm:gap-6 bg-black/95 overflow-y-auto z-10 max-w-7xl mx-auto">
+            {/* Tile 1: Main Party Video Player Card (Controls disabled in grid view) */}
+            <div
+              onClick={() => {
+                setFocusedStreamPeerId('main-video');
+                setViewMode('video');
+              }}
+              className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border-2 border-red-600/40 hover:border-red-600 shadow-2xl flex items-center justify-center group shrink-0 cursor-pointer transition-all hover:scale-[1.01]"
+              title="Click to maximize Main Video"
+            >
               <CustomVideoPlayer
                 ref={playerRef}
                 src={videoUrl || undefined}
                 poster={activeVideo?.thumbnail_path ? (activeVideo.thumbnail_path.startsWith('http') ? activeVideo.thumbnail_path : `${API}/${activeVideo.thumbnail_path}`) : null}
                 watchPartyProps={{
                   isWatchParty: true,
-                  isHost,
+                  isHost: false, // Disabled controls while minimized in Grid View
                   onPlay: handleHostPlay,
                   onPause: handleHostPause,
                   onSeek: handleHostSeek,
                 }}
               />
 
-              {/* Top Right Maximize Button for MyTube Video */}
-              <button
-                onClick={(e) => { e.stopPropagation(); setFocusedStreamPeerId('main-video'); }}
-                className="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-black text-white border border-white/20 shadow opacity-0 group-hover:opacity-100 transition-all flex items-center space-x-1"
-                title="Maximize Main Video"
-              >
-                <Maximize2 size={12} />
-                <span className="text-[10px] font-bold uppercase tracking-wider">Maximize</span>
-              </button>
+              {/* Only Main Video gets Party Video badge */}
+              <div className="absolute top-3 left-3 z-30 px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold text-[10px] uppercase tracking-wider shadow">
+                Party Video
+              </div>
+
+              {/* Maximize Arrows Overlay on Hover */}
+              <div className="absolute inset-0 bg-black/30 group-hover:bg-transparent transition-colors z-20 flex items-center justify-center">
+                <Maximize2 size={28} className="text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow-lg" />
+              </div>
             </div>
 
-            {/* Tiles 2+: Active Participant Screen Shares / Cameras */}
+            {/* Tiles 2+: Participant Camera / Screen Share Streams */}
             {activeStreams.map((tile) => (
-              <div key={tile.key} className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border border-white/20 shadow-2xl shrink-0">
+              <div key={tile.key} className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border border-white/20 hover:border-blue-500 shadow-2xl shrink-0 transition-all hover:scale-[1.01]">
                 <ParticipantTile
                   participant={tile.participant}
                   stream={tile.stream}
@@ -510,15 +531,24 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
                   isActiveSpeaker={activeSpeakerId === tile.key}
                   reactions={reactions}
                   isFocused={false}
-                  onFocusStream={() => setFocusedStreamPeerId(tile.key)}
+                  onFocusStream={() => {
+                    setFocusedStreamPeerId(tile.key);
+                    setViewMode('focus');
+                  }}
                 />
               </div>
             ))}
           </div>
         ) : (
-          /* ── SINGLE / FOCUSED STREAM VIEW ── */
-          <>
-            {/* If focused on main-video or single mode */}
+          /* ── FULL SCREEN VIEW (MAIN VIDEO OR PARTICIPANT STREAM) ── */
+          <div
+            onClick={(e) => {
+              if (e.target.closest('button, input, select, textarea, a, .pointer-events-auto')) return;
+              if (activeStreams.length > 0) handleSwitchToGrid();
+            }}
+            className="w-full h-full relative flex items-center justify-center"
+          >
+            {/* Main Video View */}
             {(!focusedStreamPeerId || focusedStreamPeerId === 'main-video') && (
               <CustomVideoPlayer
                 ref={playerRef}
@@ -535,17 +565,18 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
               />
             )}
 
-            {/* If focused on a participant screen share stream */}
+            {/* Focused Participant Stream View */}
             {focusedStreamPeerId && focusedStreamPeerId !== 'main-video' && (
               <video
                 ref={focusStreamRef}
                 autoPlay
                 playsInline
                 muted={isFocusingLocal}
-                className="w-full h-full object-contain absolute inset-0 z-10"
+                className="w-full h-full object-contain absolute inset-0 z-10 cursor-pointer"
+                title="Click anywhere to return to Grid View"
               />
             )}
-          </>
+          </div>
         )}
 
         {/* No video fallback */}
@@ -555,20 +586,9 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           </div>
         )}
 
-        {/* Emoji Reactions */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
-          {reactions.map((r) => (
-            <div
-              key={r.id}
-              className="absolute text-4xl animate-bounce"
-              style={{ top: `${30 + Math.random() * 40}%`, left: `${20 + Math.random() * 55}%` }}
-            >
-              {r.emoji}
-            </div>
-          ))}
-        </div>
 
-        {/* ── TOP BAR OVERLAY WITH SLEEK HOST VIDEO SEARCH ── */}
+
+        {/* ── TOP BAR OVERLAY WITH UNIVERSAL STREAM SWITCHER PILLS ── */}
         <div
           className="absolute top-0 left-0 right-0 z-30 pointer-events-none transition-all duration-300"
           style={{
@@ -577,30 +597,46 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           }}
         >
           <div className="flex items-center justify-between px-5 py-3 bg-gradient-to-b from-black/90 via-black/40 to-transparent gap-4">
-            {/* Left: Video Title */}
-            {isFocused ? (
-              <div className="flex items-center space-x-3 pointer-events-auto shrink-0">
-                <div className="w-2 h-2 bg-red-600 animate-pulse rounded-full" />
-                <span className="text-white text-xs font-bold truncate max-w-[180px] sm:max-w-xs">
-                  Watching {focusedPeerInfo?.name || 'Participant'}&apos;s Stream
-                </span>
+            {/* Left: Universal View Switcher Pills */}
+            <div className="flex items-center space-x-2 pointer-events-auto shrink-0">
+              {/* Party Video Button */}
+              <button
+                onClick={handleBackToVideo}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center space-x-1.5 border shadow ${
+                  viewMode === 'video' || (!isFocused && viewMode !== 'grid')
+                    ? 'bg-red-600 text-white border-red-600 shadow-lg'
+                    : 'bg-black/60 text-white/80 hover:text-white border-white/20 hover:border-red-600'
+                }`}
+                title="Switch to Party Video"
+              >
+                <Tv size={13} />
+                <span>Party Video</span>
+              </button>
+
+              {/* Grid View Button */}
+              {activeStreams.length > 0 && (
                 <button
-                  onClick={handleBackToVideo}
-                  className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 text-xs font-bold flex items-center space-x-1.5 border border-red-600 shadow transition-colors"
-                  style={{ borderRadius: 4 }}
+                  onClick={handleSwitchToGrid}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center space-x-1.5 border shadow ${
+                    viewMode === 'grid'
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-lg'
+                      : 'bg-black/60 text-white/80 hover:text-white border-white/20 hover:border-blue-600'
+                  }`}
+                  title="Switch to Participant Video Grid"
                 >
-                  <Tv size={13} />
-                  <span>Back to Main Video</span>
+                  <Users size={13} />
+                  <span>Grid ({activeStreams.length})</span>
                 </button>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-2.5 shrink-0">
-                <div className="w-2 h-2 bg-red-600 animate-pulse rounded-full" />
-                <h1 className="text-white text-xs sm:text-sm font-bold tracking-tight truncate max-w-[160px] sm:max-w-xs">
-                  {activeVideo?.title || 'Watch Party'}
-                </h1>
-              </div>
-            )}
+              )}
+
+              {/* Focused Stream Indicator Pill */}
+              {isFocused && (
+                <div className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-full border border-emerald-500 shadow flex items-center space-x-1 animate-pulse">
+                  <div className="w-1.5 h-1.5 bg-white rounded-full" />
+                  <span className="truncate max-w-[120px] sm:max-w-xs">{focusedPeerInfo?.name || 'Participant'}</span>
+                </div>
+              )}
+            </div>
 
             {/* Center: Sleek Host Video Search Bar */}
             {isHost && (
@@ -655,8 +691,11 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
               onToggleMute={toggleMute}
               onToggleVideo={toggleVideo}
               onToggleScreenShare={toggleScreenShare}
-              onSendReaction={sendReaction}
-              onToggleRecording={() => toggleRecording(localStream || screenStream, Object.values(remoteStreams))}
+              onToggleRecording={() => {
+                const primaryVideo = playerRef.current || focusStreamRef.current || screenStream || localStream;
+                const audioStreamsToMix = [localStream, screenStream, ...Object.values(remoteStreams)].filter(Boolean);
+                toggleRecording(primaryVideo, audioStreamsToMix);
+              }}
               onSelectTab={handleSelectTab}
               onLeaveCall={() => router.push(videoData?.id ? `/watch/${videoData.id}` : '/')}
             />

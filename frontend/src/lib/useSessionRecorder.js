@@ -6,81 +6,104 @@ export function useSessionRecorder() {
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
   const timerRef = useRef(null);
-  const audioCtxRef = useRef(null);
 
-  const startRecording = useCallback((streamToRecord, additionalAudioStreams = []) => {
-    if (!streamToRecord) {
-      alert('No video/audio stream available to record.');
-      return;
-    }
-
+  const startRecording = useCallback(async (videoStreamOrEl, micStreams = []) => {
     try {
       recordedChunksRef.current = [];
-      let finalStream = streamToRecord;
 
-      // Mix audio tracks if additional audio streams exist (e.g. remote peer streams)
-      const allAudioStreams = [streamToRecord, ...additionalAudioStreams].filter(Boolean);
-      const audioTracks = allAudioStreams.flatMap((s) => s.getAudioTracks()).filter((t) => t.readyState === 'live');
+      // 1. Resolve Video Track
+      let videoTrack = null;
+      const targetEl = videoStreamOrEl?.videoElement || videoStreamOrEl?.current || videoStreamOrEl;
 
-      if (audioTracks.length > 0) {
+      if (targetEl && typeof targetEl.captureStream === 'function') {
         try {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
-          const dest = ctx.createMediaStreamDestination();
+          const captured = targetEl.captureStream();
+          videoTrack = captured.getVideoTracks()[0];
+        } catch (e) {
+          console.warn('[Recorder] Video capture error:', e.message);
+        }
+      } else if (targetEl instanceof MediaStream) {
+        videoTrack = targetEl.getVideoTracks()[0];
+      }
 
-          allAudioStreams.forEach((st) => {
-            if (st.getAudioTracks().length > 0) {
-              const src = ctx.createMediaStreamSource(st);
-              src.connect(dest);
+      // Fallback: If CORS or element capture unavailable, prompt simple tab/screen capture
+      if (!videoTrack && typeof navigator !== 'undefined' && navigator.mediaDevices?.getDisplayMedia) {
+        const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        videoTrack = displayStream.getVideoTracks()[0];
+      }
+
+      if (!videoTrack) {
+        alert('No video stream available to record.');
+        return;
+      }
+
+      // 2. Gather All Live Audio Tracks (Watch Party Movie Audio + Microphones)
+      const audioTracks = [];
+      const streamsToGather = [targetEl, ...micStreams].filter(Boolean);
+
+      streamsToGather.forEach((s) => {
+        if (s instanceof MediaStream) {
+          s.getAudioTracks().forEach((t) => {
+            if (t.readyState === 'live' && !audioTracks.includes(t)) {
+              audioTracks.push(t);
             }
           });
+        }
+      });
 
-          const videoTrack = streamToRecord.getVideoTracks()[0];
-          const combinedTracks = [...dest.stream.getAudioTracks()];
-          if (videoTrack) combinedTracks.push(videoTrack);
+      // 3. Create Simple Combined Stream
+      const combinedTracks = [videoTrack, ...audioTracks];
+      const finalStream = new MediaStream(combinedTracks);
 
-          finalStream = new MediaStream(combinedTracks);
-        } catch (mixErr) {
-          console.warn('[Recorder] Web Audio mix warning, using direct stream:', mixErr.message);
+      // 4. Select Best Native Supported MIME Type (Prioritizing Universal AAC Audio over Opus)
+      const candidateTypes = [
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4;codecs=avc1,mp4a.40.2',
+        'video/mp4;codecs=h264,aac',
+        'video/mp4',
+        'video/webm;codecs=vp8,vorbis',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+      ];
+
+      let mimeType = '';
+      for (const type of candidateTypes) {
+        if (MediaRecorder.isTypeSupported(type)) {
+          mimeType = type;
+          break;
         }
       }
 
-      const options = { mimeType: 'video/webm;codecs=vp9,opus' };
-      let mediaRecorder;
-
-      if (MediaRecorder.isTypeSupported(options.mimeType)) {
-        mediaRecorder = new MediaRecorder(finalStream, options);
-      } else {
-        mediaRecorder = new MediaRecorder(finalStream);
-      }
-
+      const mediaRecorder = new MediaRecorder(finalStream, mimeType ? { mimeType } : {});
       mediaRecorderRef.current = mediaRecorder;
 
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          recordedChunksRef.current.push(event.data);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          recordedChunksRef.current.push(e.data);
         }
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+        const isMp4 = mimeType.includes('mp4');
+        const ext = isMp4 ? 'mp4' : 'webm';
+        const blob = new Blob(recordedChunksRef.current, { type: mimeType || 'video/webm' });
         const url = URL.createObjectURL(blob);
+
         const a = document.createElement('a');
         a.style.display = 'none';
         a.href = url;
-        a.download = `watch-party-recording-${Date.now()}.webm`;
+        a.download = `watch-party-recording-${Date.now()}.${ext}`;
         document.body.appendChild(a);
         a.click();
+
         setTimeout(() => {
           document.body.removeChild(a);
-          window.URL.revokeObjectURL(url);
-          audioCtxRef.current?.close();
-          audioCtxRef.current = null;
+          URL.revokeObjectURL(url);
         }, 100);
       };
 
-      mediaRecorder.start(1000); // collect 1s chunks
+      // Continuous start (no timeslicing fragmentation, ensures smooth duration & seeking)
+      mediaRecorder.start();
       setIsRecording(true);
       setRecordedTime(0);
 
@@ -94,7 +117,7 @@ export function useSessionRecorder() {
   }, []);
 
   const stopRecording = useCallback(() => {
-    if (mediaRecorderRef.current && isRecording) {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
       if (timerRef.current) {
@@ -102,13 +125,13 @@ export function useSessionRecorder() {
         timerRef.current = null;
       }
     }
-  }, [isRecording]);
+  }, []);
 
-  const toggleRecording = useCallback((streamToRecord, additionalAudioStreams = []) => {
+  const toggleRecording = useCallback((videoStreamOrEl, micStreams = []) => {
     if (isRecording) {
       stopRecording();
     } else {
-      startRecording(streamToRecord, additionalAudioStreams);
+      startRecording(videoStreamOrEl, micStreams);
     }
   }, [isRecording, startRecording, stopRecording]);
 

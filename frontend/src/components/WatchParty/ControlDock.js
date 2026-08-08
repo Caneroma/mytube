@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Mic, MicOff, Video, VideoOff, Monitor, Smile,
+  Mic, MicOff, Video, VideoOff, Monitor,
   MessageSquare, Users, Disc, Share2, Check, PhoneOff,
 } from 'lucide-react';
 
@@ -9,12 +9,9 @@ export default function ControlDock({
   isRecording, recordedTime, isHost, participantCount = 1,
   activeTab, hasUnreadMessages = false,
   onToggleMute, onToggleVideo, onToggleScreenShare,
-  onSendReaction, onToggleRecording, onSelectTab, onLeaveCall,
+  onToggleRecording, onSelectTab, onLeaveCall,
 }) {
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-
-  const emojis = ['👍', '❤️', '🔥', '👏', '🎉', '😂', '😮'];
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -64,36 +61,6 @@ export default function ControlDock({
       >
         <Monitor className="w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5" />
       </button>
-
-      {/* ── EMOJI REACTION PICKER ── */}
-      <div className="relative">
-        <button
-          onClick={() => setShowEmojiPicker((p) => !p)}
-          className={btn(showEmojiPicker) + ' rounded-full md:rounded-xl'}
-          title="React with Emoji"
-        >
-          <Smile className="w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5" />
-        </button>
-
-        {showEmojiPicker && (
-          <div
-            className="absolute bottom-12 md:bottom-auto md:left-14 md:top-0 left-1/2 -translate-x-1/2 md:translate-x-0 bg-[var(--card-bg)] backdrop-blur-xl border border-[var(--border-color)] shadow-2xl flex items-center p-1.5 sm:p-2 space-x-1 rounded-xl sm:rounded-2xl z-50 animate-fade-in"
-          >
-            {emojis.map((e) => (
-              <button
-                key={e}
-                onClick={() => {
-                  onSendReaction(e);
-                  setShowEmojiPicker(false);
-                }}
-                className="w-7 h-7 sm:w-8 sm:h-8 hover:bg-[var(--bg-secondary)] text-base sm:text-lg flex items-center justify-center transition-transform hover:scale-125 rounded-lg sm:rounded-xl"
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
 
       <div className="w-px md:w-6 h-5 md:h-px bg-[var(--border-color)] shrink-0" />
 

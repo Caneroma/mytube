@@ -20,8 +20,17 @@ const CustomVideoPlayer = forwardRef(function CustomVideoPlayer(props, ref) {
   const videoRef = useRef(null);
   const containerRef = useRef(null);
 
-  // Expose the raw video DOM node to forwarded ref for Watch Party Socket.io sync compatibility
-  useImperativeHandle(ref, () => videoRef.current, []);
+  // Expose the raw video DOM node and helper methods to forwarded ref
+  useImperativeHandle(ref, () => ({
+    get current() { return videoRef.current; },
+    get videoElement() { return videoRef.current; },
+    captureStream: () => videoRef.current?.captureStream?.() || videoRef.current?.mozCaptureStream?.(),
+    play: () => videoRef.current?.play(),
+    pause: () => videoRef.current?.pause(),
+    get currentTime() { return videoRef.current?.currentTime || 0; },
+    set currentTime(val) { if (videoRef.current) videoRef.current.currentTime = val; },
+    get paused() { return videoRef.current?.paused ?? true; },
+  }));
 
   // Internal state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -243,6 +252,7 @@ const CustomVideoPlayer = forwardRef(function CustomVideoPlayer(props, ref) {
         autoPlay={autoPlay}
         playsInline
         preload="auto"
+        crossOrigin="anonymous"
         onWaiting={() => setIsLoading(true)}
         onCanPlay={() => {
           if (videoRef.current) {

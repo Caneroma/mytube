@@ -114,7 +114,11 @@ export default function ParticipantTile({
       {showAsVideoTile ? (
         /* ── ENLARGED VIDEO TILE IN MEMBERS LIST / GRID ── */
         <div
-          className={`relative group w-full aspect-video overflow-hidden bg-black transition-all duration-200 ${
+          onClick={(e) => {
+            if (e.target.closest('button, input, select, a')) return;
+            if (onFocusStream) onFocusStream(userId);
+          }}
+          className={`relative group w-full aspect-video overflow-hidden bg-black transition-all duration-200 cursor-pointer ${
             isMicSpeaking ? 'ring-2 ring-emerald-500 shadow-[0_0_20px_rgba(34,197,94,0.8)]' : ''
           }`}
           style={{ borderRadius: 6, ...speakingStyle }}
@@ -124,62 +128,29 @@ export default function ParticipantTile({
             autoPlay
             playsInline
             muted
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover pointer-events-none"
           />
 
-          {/* Top Badges */}
-          <div className="absolute top-2 left-2 flex items-center space-x-1.5 z-10">
-            {isMicSpeaking && (
-              <div
-                className="bg-emerald-500 text-white px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase shadow flex items-center space-x-1 animate-pulse"
-                style={{ borderRadius: 3 }}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                <span>Speaking</span>
-              </div>
-            )}
-            {isScreenSharing && (
-              <div
-                className="bg-red-600 text-white px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase shadow"
-                style={{ borderRadius: 2 }}
-              >
-                Screen Share
-              </div>
-            )}
+          {/* Hover Maximize Arrows Overlay */}
+          <div className="absolute inset-0 bg-black/30 group-hover:bg-transparent transition-colors z-10 flex items-center justify-center pointer-events-none">
+            <Maximize2 size={26} className="text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow-md" />
           </div>
 
-          {/* Top Right Focus / Maximize Stream Button */}
-          {onFocusStream && (
-            <button
-              onClick={() => onFocusStream(userId)}
-              className={`absolute top-2 right-2 px-2.5 py-1 text-[10px] font-bold tracking-wide transition-all shadow flex items-center space-x-1 border z-20 ${
-                isFocused
-                  ? 'bg-red-600 border-red-600 text-white shadow-lg'
-                  : 'bg-black/75 hover:bg-black border-white/20 text-white hover:border-red-600'
-              }`}
-              style={{ borderRadius: 6 }}
-              title={isFocused ? 'Minimize Stream / Return to Grid' : 'Maximize Stream'}
-            >
-              {isFocused ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
-              <span>{isFocused ? 'Minimize' : 'Maximize'}</span>
-            </button>
-          )}
-
-          {/* Bottom Bar: Name on LEFT, Quick Mute + Mic Status on RIGHT */}
-          <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent z-10">
-            <span className="text-white text-[11px] font-semibold truncate pr-1">
+          {/* Bottom Bar: Name on LEFT with Fading Black Background */}
+          <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-3 py-2 bg-gradient-to-t from-black/95 via-black/60 to-transparent z-20">
+            <span className="text-white text-xs font-semibold truncate pr-2 drop-shadow">
               {name}
-              {isLocal && <span className="text-red-400 ml-1 font-bold">YOU</span>}
+              {isLocal && <span className="text-red-400 ml-1.5 font-bold text-[11px]">(You)</span>}
             </span>
 
-            <div className="flex items-center space-x-1.5 shrink-0">
+            <div className="flex items-center space-x-1.5 shrink-0 pointer-events-auto">
               {!isLocal && (
                 <button
                   onClick={toggleLocalMute}
-                  className={`p-1 rounded transition-all ${
+                  className={`p-1 rounded-lg transition-all ${
                     localMuted
                       ? 'bg-red-600 text-white'
-                      : 'bg-black/60 hover:bg-black/90 text-white/90 border border-white/20'
+                      : 'bg-black/70 hover:bg-black text-white/90 border border-white/20'
                   }`}
                   title={localMuted ? 'Unmute Participant Audio' : 'Mute Participant Audio'}
                 >
@@ -200,7 +171,11 @@ export default function ParticipantTile({
       ) : (
         /* ── COMPACT MEMBER ROW ── */
         <div
-          className={`group w-full h-11 flex items-center justify-between px-3 bg-[var(--card-bg)] border transition-all duration-200 ${
+          onClick={(e) => {
+            if (e.target.closest('button, input, select, a')) return;
+            if (onFocusStream) onFocusStream(userId);
+          }}
+          className={`group w-full h-11 flex items-center justify-between px-3 bg-[var(--card-bg)] border transition-all duration-200 cursor-pointer hover:border-red-500/50 ${
             isMicSpeaking ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_15px_rgba(34,197,94,0.6)]' : 'border-[var(--border-color)]'
           }`}
           style={{ borderRadius: 8, ...speakingStyle }}
