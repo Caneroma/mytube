@@ -33,8 +33,8 @@ export default function ChannelPage() {
   const fetchChannel = async () => {
     try {
       setLoading(true);
-      const res = await axiosInstance.get(`/api/auth/channel/${id}`);
-      setChannelInfo(res.data.user || res.data);
+      const res = await axiosInstance.get(`/api/users/${id}`);
+      setChannelInfo(res.data.channel || res.data.user || res.data);
       setVideos(res.data.videos || []);
     } catch (e) {
       console.error('Failed to fetch channel', e);
