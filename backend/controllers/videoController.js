@@ -108,38 +108,45 @@ export const uploadVideo = async (req, res) => {
       return res.status(404).json({ error: 'User not found in database. Please sign in again.' });
     }
 
-    let filepath = 'uploads/' + videoFile.filename;
-    let thumbnail_path = thumbnailFile ? 'uploads/' + thumbnailFile.filename : null;
-
     const BUCKET_NAME = process.env.SUPABASE_STORAGE_BUCKET || 'videos_mytube';
 
-    // Primary Cloud Storage Integration (Supabase Storage bucket 'videos_mytube')
+    // --- Upload video file to Supabase Storage (videos_mytube bucket) ---
+    // No local fallback: if cloud upload fails, the whole request fails with a clear error.
+    let filepath;
+    const cloudVideoName = `video-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(videoFile.originalname)}`;
+
     try {
-      if (fs.existsSync(videoFile.path)) {
-        const videoBuffer = fs.readFileSync(videoFile.path);
-        const cloudVideoName = `video-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(videoFile.originalname)}`;
+      const videoBuffer = fs.readFileSync(videoFile.path);
 
-        const { data: vStorage, error: vErr } = await supabase.storage
-          .from(BUCKET_NAME)
-          .upload(cloudVideoName, videoBuffer, {
-            contentType: videoFile.mimetype || 'video/mp4',
-            upsert: true,
-          });
+      const { data: vStorage, error: vErr } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(cloudVideoName, videoBuffer, {
+          contentType: videoFile.mimetype || 'video/mp4',
+          upsert: true,
+        });
 
-        if (vErr) {
-          console.warn('[Supabase Storage Video Upload Warning]:', vErr.message);
-        } else if (vStorage) {
-          const { data: pUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudVideoName);
-          if (pUrl?.publicUrl) {
-            filepath = pUrl.publicUrl;
-            fs.unlink(videoFile.path, () => {});
-          }
-        }
+      if (vErr) {
+        throw new Error(`Supabase Storage video upload failed: ${vErr.message}`);
       }
 
-      if (thumbnailFile && fs.existsSync(thumbnailFile.path)) {
+      const { data: pUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudVideoName);
+      if (!pUrl?.publicUrl) {
+        throw new Error('Supabase Storage returned no public URL for video.');
+      }
+      filepath = pUrl.publicUrl;
+    } finally {
+      // Always remove local temp file regardless of success or failure
+      if (fs.existsSync(videoFile.path)) {
+        fs.unlink(videoFile.path, () => {});
+      }
+    }
+
+    // --- Upload thumbnail to Supabase Storage (same bucket) ---
+    let thumbnail_path = null;
+    if (thumbnailFile) {
+      const cloudThumbName = `thumb-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(thumbnailFile.originalname)}`;
+      try {
         const thumbBuffer = fs.readFileSync(thumbnailFile.path);
-        const cloudThumbName = `thumb-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(thumbnailFile.originalname)}`;
 
         const { data: tStorage, error: tErr } = await supabase.storage
           .from(BUCKET_NAME)
@@ -149,27 +156,31 @@ export const uploadVideo = async (req, res) => {
           });
 
         if (tErr) {
+          // Non-fatal: warn and continue without thumbnail
           console.warn('[Supabase Storage Thumbnail Upload Warning]:', tErr.message);
         } else if (tStorage) {
           const { data: tpUrl } = supabase.storage.from(BUCKET_NAME).getPublicUrl(cloudThumbName);
           if (tpUrl?.publicUrl) {
             thumbnail_path = tpUrl.publicUrl;
-            fs.unlink(thumbnailFile.path, () => {});
           }
         }
+      } finally {
+        // Always remove local temp thumbnail
+        if (fs.existsSync(thumbnailFile.path)) {
+          fs.unlink(thumbnailFile.path, () => {});
+        }
       }
-    } catch (sErr) {
-      console.warn('[Storage] Cloud storage upload warning, using local fallback:', sErr.message);
     }
 
+    // --- Insert video record — only reaches here if cloud upload succeeded ---
     const { data, error } = await supabase
       .from('videos')
       .insert([{
         title: title || 'Untitled Video',
         description: description || '',
         filename: videoFile.originalname,
-        filepath,
-        thumbnail_path,
+        filepath,          // always a full Supabase public URL
+        thumbnail_path,    // full Supabase public URL or null
         file_size: videoFile.size,
         uploader_id: user.id
       }])
