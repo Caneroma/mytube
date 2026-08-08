@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase.js';
+import { ENV } from '../lib/env.js';
 
 const QUOTA = { free: 1, bronze: 5, silver: 15, gold: Infinity };
 
@@ -153,8 +154,8 @@ export const requestDownload = async (req, res) => {
       return res.status(404).json({ error: 'Video not found' });
     }
 
-    const bucketName = process.env.SUPABASE_STORAGE_BUCKET || 'videos_mytube';
-    const API = process.env.CLIENT_URL || 'http://localhost:5000';
+    const bucketName = ENV.SUPABASE_STORAGE_BUCKET;
+    const API = ENV.CLIENT_URL;
     const safeTitle = (video.title || 'video').replace(/[^a-z0-9_\-\.]/gi, '_');
     const downloadFilename = video.filename || `${safeTitle}.mp4`;
 

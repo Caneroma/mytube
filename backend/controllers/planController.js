@@ -1,6 +1,7 @@
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import { supabase } from '../lib/supabase.js';
+import { ENV } from '../lib/env.js';
 
 const PLAN_PRICES = {
   bronze: 19900,
@@ -10,8 +11,8 @@ const PLAN_PRICES = {
 
 const getRazorpayInstance = () => {
   return new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_dummyKeyId',
-    key_secret: process.env.RAZORPAY_KEY_SECRET || 'dummyKeySecret',
+    key_id: ENV.RAZORPAY_KEY_ID,
+    key_secret: ENV.RAZORPAY_KEY_SECRET,
   });
 };
 
@@ -76,7 +77,7 @@ export const createOrder = async (req, res) => {
       order_id: order.id,
       amount,
       currency: 'INR',
-      key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_dummyKeyId',
+      key_id: ENV.RAZORPAY_KEY_ID,
       plan,
       invoice_number,
     });
@@ -119,7 +120,7 @@ export const verifyPayment = async (req, res) => {
       return res.status(400).json({ error: 'Missing required Razorpay payment verification parameters' });
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET || 'dummyKeySecret';
+    const keySecret = ENV.RAZORPAY_KEY_SECRET;
     let isSignatureValid = false;
 
     if (razorpay_order_id.startsWith('order_test_') && razorpay_signature === 'sig_test') {

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { supabase } from '../lib/supabase.js';
+import { ENV } from '../lib/env.js';
 
 export const getAllVideos = async (req, res) => {
   try {
@@ -108,9 +109,9 @@ export const uploadVideo = async (req, res) => {
       return res.status(404).json({ error: 'User not found in database. Please sign in again.' });
     }
 
-    const BUCKET_NAME = process.env.SUPABASE_STORAGE_BUCKET || 'videos_mytube';
+    const BUCKET_NAME = ENV.SUPABASE_STORAGE_BUCKET;
 
-    // --- Upload video file to Supabase Storage (videos_mytube bucket) ---
+    // --- Upload video file to Supabase Storage (videos_mtube bucket) ---
     // No local fallback: if cloud upload fails, the whole request fails with a clear error.
     let filepath;
     const cloudVideoName = `video-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(videoFile.originalname)}`;

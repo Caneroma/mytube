@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import http from 'http';
 import { fileURLToPath } from 'url';
+import { ENV } from './lib/env.js';
 
 import authRoutes from './routes/auth.js';
 import videoRoutes from './routes/videos.js';
@@ -24,7 +25,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = ENV.PORT;
 
 app.use(cors({
   origin: (origin, callback) => {
