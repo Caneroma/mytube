@@ -32,15 +32,15 @@ export default function Home() {
       </Head>
 
       {/* YouTube Category Filter Chips */}
-      <div className="flex gap-3 overflow-x-auto pb-4 mb-4 scrollbar-none border-b border-gray-100">
+      <div className="flex gap-3 overflow-x-auto pb-4 mb-4 scrollbar-none border-b border-[var(--border-color)]">
         {categories.map((cat) => (
           <button
             key={cat}
             onClick={() => setActiveCategory(cat)}
             className={`px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
               activeCategory === cat
-                ? 'bg-black text-white'
-                : 'bg-gray-100 hover:bg-gray-200 text-gray-800'
+                ? 'bg-[var(--text-primary)] text-[var(--bg-primary)] font-semibold'
+                : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:opacity-80'
             }`}
           >
             {cat}
@@ -48,7 +48,7 @@ export default function Home() {
         ))}
       </div>
 
-      <div className="max-w-[2200px] mx-auto">
+      <div className="w-full">
         <VideoGrid videos={videos} loading={loading} emptyMessage="No videos uploaded yet. Click the video icon in top navbar to upload your first video!" />
       </div>
     </Layout>

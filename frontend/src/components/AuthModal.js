@@ -42,31 +42,31 @@ export default function AuthModal({ onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4 transition-opacity">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity select-none">
+      <div className="bg-[var(--card-bg)] text-[var(--text-primary)] rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden border border-[var(--border-color)] animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex justify-between items-center px-6 py-4 border-b border-gray-100">
+        <div className="flex justify-between items-center px-6 py-4 border-b border-[var(--border-color)]">
           <div className="flex items-center gap-2">
             <div className="bg-[#FF0000] text-white p-1 rounded-lg">
               <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
                 <path d="M8 5v14l11-7z" />
               </svg>
             </div>
-            <h2 className="text-lg font-bold text-gray-900">Sign in to MyTube</h2>
+            <h2 className="text-lg font-bold text-[var(--text-primary)]">Sign in to MyTube</h2>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-full transition-colors text-gray-500">
+          <button onClick={onClose} className="p-1.5 hover:bg-[var(--bg-secondary)] rounded-full transition-colors text-[var(--text-secondary)]">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6">
           {/* Tabs */}
-          <div className="flex mb-6 border-b border-gray-200">
+          <div className="flex mb-6 border-b border-[var(--border-color)]">
             <button
               className={`flex-1 py-2.5 text-sm font-semibold transition-colors ${
                 tab === 'signin' 
                   ? 'text-blue-600 border-b-2 border-blue-600' 
-                  : 'text-gray-500 hover:text-gray-800'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
               onClick={() => setTab('signin')}
             >
@@ -76,7 +76,7 @@ export default function AuthModal({ onClose }) {
               className={`flex-1 py-2.5 text-sm font-semibold transition-colors ${
                 tab === 'signup' 
                   ? 'text-blue-600 border-b-2 border-blue-600' 
-                  : 'text-gray-500 hover:text-gray-800'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
               onClick={() => setTab('signup')}
             >
@@ -84,7 +84,7 @@ export default function AuthModal({ onClose }) {
             </button>
           </div>
 
-          {error && <div className="text-red-600 text-xs bg-red-50 border border-red-100 p-2.5 rounded-xl mb-4 text-center leading-snug">{error}</div>}
+          {error && <div className="text-red-600 text-xs bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-2.5 rounded-xl mb-4 text-center leading-snug">{error}</div>}
 
           <form onSubmit={handleEmailSubmit} className="flex flex-col gap-3">
             {tab === 'signup' && (
@@ -93,7 +93,7 @@ export default function AuthModal({ onClose }) {
                   type="text"
                   placeholder="Full Name"
                   required
-                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all bg-gray-50/50"
+                  className="w-full border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all placeholder:text-[var(--text-secondary)]"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -104,7 +104,7 @@ export default function AuthModal({ onClose }) {
                 type="email"
                 placeholder="Email address"
                 required
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all bg-gray-50/50"
+                className="w-full border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all placeholder:text-[var(--text-secondary)]"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -114,7 +114,7 @@ export default function AuthModal({ onClose }) {
                 type="password"
                 placeholder="Password"
                 required
-                className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all bg-gray-50/50"
+                className="w-full border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all placeholder:text-[var(--text-secondary)]"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -130,15 +130,15 @@ export default function AuthModal({ onClose }) {
           </form>
 
           <div className="mt-5 flex items-center">
-            <div className="flex-1 border-t border-gray-200"></div>
-            <span className="px-3 text-xs font-medium text-gray-400">OR</span>
-            <div className="flex-1 border-t border-gray-200"></div>
+            <div className="flex-1 border-t border-[var(--border-color)]"></div>
+            <span className="px-3 text-xs font-medium text-[var(--text-secondary)]">OR</span>
+            <div className="flex-1 border-t border-[var(--border-color)]"></div>
           </div>
 
           <button
             onClick={handleGoogleSignIn}
             disabled={loading}
-            className="w-full mt-5 border border-gray-300 rounded-full py-2.5 flex items-center justify-center gap-2 hover:bg-gray-50 text-sm font-semibold text-gray-800 transition-colors"
+            className="w-full mt-5 border border-[var(--border-color)] rounded-full py-2.5 flex items-center justify-center gap-2 hover:bg-[var(--bg-secondary)] text-sm font-semibold text-[var(--text-primary)] transition-colors"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />

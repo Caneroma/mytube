@@ -6,6 +6,7 @@ import ParticipantTile from './ParticipantTile';
 import ControlDock from './ControlDock';
 import ChatPanel from './ChatPanel';
 import ChangeVideoModal from './ChangeVideoModal';
+import CustomVideoPlayer from '../Player/CustomVideoPlayer';
 import axiosInstance from '../../lib/axiosInstance';
 
 import { useWatchPartySignaling } from '../../lib/useWatchPartySignaling';
@@ -445,8 +446,10 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
     if (e.target.closest('button, input, select, textarea, a, .pointer-events-auto')) return;
     if (playerRef.current.paused) {
       playerRef.current.play().catch(console.error);
+      handleHostPlay();
     } else {
       playerRef.current.pause();
+      handleHostPause();
     }
   };
 
@@ -473,21 +476,17 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           <div className="w-full h-full p-4 sm:p-6 flex flex-col md:flex-row items-center justify-center gap-4 sm:gap-6 bg-black/90 overflow-y-auto z-10 max-w-7xl mx-auto">
             {/* Tile 1: MyTube Video Player Card */}
             <div className="relative aspect-video w-full max-w-[48%] max-h-[72vh] bg-black rounded-2xl overflow-hidden border border-white/20 shadow-2xl flex items-center justify-center group shrink-0">
-              <video
+              <CustomVideoPlayer
                 ref={playerRef}
                 src={videoUrl || undefined}
-                controls={false}
-                playsInline
-                preload="auto"
-                onLoadedMetadata={(e) => {
-                  if (e.target.duration) setPlayerDuration(e.target.duration);
-                  if (playerRef.current) playerRef.current.volume = mainVideoVol / 100;
+                poster={activeVideo?.thumbnail_path ? (activeVideo.thumbnail_path.startsWith('http') ? activeVideo.thumbnail_path : `${API}/${activeVideo.thumbnail_path}`) : null}
+                watchPartyProps={{
+                  isWatchParty: true,
+                  isHost,
+                  onPlay: handleHostPlay,
+                  onPause: handleHostPause,
+                  onSeek: handleHostSeek,
                 }}
-                onTimeUpdate={(e) => setPlayerCurrentTime(e.target.currentTime)}
-                onPlay={() => { setIsPlaying(true); if (isHost) handleHostPlay(); }}
-                onPause={() => { setIsPlaying(false); if (isHost) handleHostPause(); }}
-                onSeeked={() => { if (isHost) handleHostSeek(); }}
-                className="w-full h-full object-contain"
               />
 
               {/* Top Right Maximize Button for MyTube Video */}
@@ -499,42 +498,6 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
                 <Maximize2 size={12} />
                 <span className="text-[10px] font-bold uppercase tracking-wider">Maximize</span>
               </button>
-
-              {/* Custom Control Bar at bottom of MyTube Video Card */}
-              {videoUrl && (
-                <div className="absolute bottom-3 left-3 right-3 z-30 pointer-events-auto flex items-center space-x-2 bg-black/85 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl">
-                  <button
-                    onClick={handleTogglePlayPause}
-                    disabled={!isHost}
-                    className={`p-1 rounded-lg transition-all shrink-0 flex items-center justify-center ${
-                      isHost ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer active:scale-95' : 'bg-white/10 text-white/50 cursor-not-allowed'
-                    }`}
-                  >
-                    {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
-                  </button>
-                  <div className="font-mono text-[11px] font-semibold text-white/80 shrink-0 select-none">
-                    <span>{formatVideoTime(playerCurrentTime)}</span>
-                    <span className="text-white/40 mx-1">/</span>
-                    <span className="text-white/60">{formatVideoTime(playerDuration)}</span>
-                  </div>
-                  <div className="w-px h-4 bg-white/20 shrink-0" />
-                  <div className="flex-1 relative flex items-center group/slider">
-                    <input
-                      type="range"
-                      min="0"
-                      max={playerDuration || 100}
-                      step="0.1"
-                      value={playerCurrentTime}
-                      disabled={!isHost}
-                      onChange={(e) => handleSeekChange(Number(e.target.value))}
-                      className="w-full h-1 appearance-none bg-white/20 rounded cursor-pointer accent-red-600 focus:outline-none"
-                      style={{
-                        background: `linear-gradient(to right, #dc2626 ${(playerCurrentTime / (playerDuration || 1)) * 100}%, rgba(255,255,255,0.3) ${(playerCurrentTime / (playerDuration || 1)) * 100}%)`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Tiles 2+: Active Participant Screen Shares / Cameras */}
@@ -557,20 +520,17 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           <>
             {/* If focused on main-video or single mode */}
             {(!focusedStreamPeerId || focusedStreamPeerId === 'main-video') && (
-              <video
+              <CustomVideoPlayer
                 ref={playerRef}
                 src={videoUrl || undefined}
-                controls={false}
-                playsInline
-                preload="auto"
-                onLoadedMetadata={(e) => {
-                  if (e.target.duration) setPlayerDuration(e.target.duration);
-                  if (playerRef.current) playerRef.current.volume = mainVideoVol / 100;
+                poster={activeVideo?.thumbnail_path ? (activeVideo.thumbnail_path.startsWith('http') ? activeVideo.thumbnail_path : `${API}/${activeVideo.thumbnail_path}`) : null}
+                watchPartyProps={{
+                  isWatchParty: true,
+                  isHost,
+                  onPlay: handleHostPlay,
+                  onPause: handleHostPause,
+                  onSeek: handleHostSeek,
                 }}
-                onTimeUpdate={(e) => setPlayerCurrentTime(e.target.currentTime)}
-                onPlay={() => { setIsPlaying(true); if (isHost) handleHostPlay(); }}
-                onPause={() => { setIsPlaying(false); if (isHost) handleHostPause(); }}
-                onSeeked={() => { if (isHost) handleHostSeek(); }}
                 className="w-full h-full object-contain absolute inset-0"
               />
             )}
@@ -585,131 +545,6 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
                 className="w-full h-full object-contain absolute inset-0 z-10"
               />
             )}
-
-            {/* Custom Control Bar for main video focus */}
-            {(!focusedStreamPeerId || focusedStreamPeerId === 'main-video') && videoUrl && (
-              <div
-                className="absolute bottom-4 left-16 sm:left-24 right-48 sm:right-64 z-30 pointer-events-auto flex items-center space-x-2 bg-black/75 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl transition-all duration-300"
-                style={{
-                  opacity: showOverlays || activeDrawer ? 1 : 0,
-                  transform: `translateY(${showOverlays || activeDrawer ? 0 : 16}px)`,
-                  pointerEvents: showOverlays || activeDrawer ? 'auto' : 'none',
-                }}
-              >
-                <button
-                  onClick={handleTogglePlayPause}
-                  disabled={!isHost}
-                  className={`p-1 rounded-lg transition-all shadow-md shrink-0 flex items-center justify-center ${
-                    isHost ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer active:scale-95' : 'bg-white/10 text-white/50 cursor-not-allowed'
-                  }`}
-                  title={isHost ? (isPlaying ? 'Pause Video' : 'Play Video') : 'Playback controlled by Host'}
-                >
-                  {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
-                </button>
-                <div className="font-mono text-[11px] font-semibold text-white/80 shrink-0 select-none">
-                  <span>{formatVideoTime(playerCurrentTime)}</span>
-                  <span className="text-white/40 mx-1">/</span>
-                  <span className="text-white/60">{formatVideoTime(playerDuration)}</span>
-                </div>
-                <div className="w-px h-4 bg-white/20 shrink-0" />
-                <div className="flex-1 relative flex items-center group">
-                  <input
-                    type="range"
-                    min="0"
-                    max={playerDuration || 100}
-                    step="0.1"
-                    value={playerCurrentTime}
-                    disabled={!isHost}
-                    onChange={(e) => handleSeekChange(Number(e.target.value))}
-                    className="w-full h-1 appearance-none bg-white/20 rounded cursor-pointer accent-red-600 focus:outline-none transition-all group-hover:h-1.5"
-                    style={{
-                      background: `linear-gradient(to right, #dc2626 ${(playerCurrentTime / (playerDuration || 1)) * 100}%, rgba(255,255,255,0.3) ${(playerCurrentTime / (playerDuration || 1)) * 100}%)`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Bottom-Right Stream Controls (Volume + Minimize + Fullscreen) */}
-            <div className="absolute bottom-4 right-4 z-30 pointer-events-auto flex items-center space-x-2 bg-black/80 backdrop-blur-md border border-white/20 px-3 py-1.5 rounded-xl text-white shadow-2xl">
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => {
-                    if (focusedStreamPeerId && focusedStreamPeerId !== 'main-video') {
-                      const next = focusedStreamVol === 0 ? 80 : 0;
-                      setFocusedStreamVol(next);
-                      if (focusStreamRef.current) focusStreamRef.current.volume = next / 100;
-                    } else {
-                      const next = mainVideoVol === 0 ? 80 : 0;
-                      setMainVideoVol(next);
-                      if (playerRef.current) playerRef.current.volume = next / 100;
-                    }
-                  }}
-                  className="text-white/80 hover:text-white transition-colors"
-                  title="Mute/Unmute Stream"
-                >
-                  {(focusedStreamPeerId && focusedStreamPeerId !== 'main-video' ? focusedStreamVol : mainVideoVol) === 0 ? (
-                    <VolumeX size={15} />
-                  ) : (
-                    <Volume2 size={15} />
-                  )}
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={focusedStreamPeerId && focusedStreamPeerId !== 'main-video' ? focusedStreamVol : mainVideoVol}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (focusedStreamPeerId && focusedStreamPeerId !== 'main-video') {
-                      setFocusedStreamVol(val);
-                      if (focusStreamRef.current) focusStreamRef.current.volume = val / 100;
-                      try { localStorage.setItem(FOCUS_VOL_KEY, val); } catch {}
-                    } else {
-                      setMainVideoVol(val);
-                      if (playerRef.current) playerRef.current.volume = val / 100;
-                      try { localStorage.setItem(MAIN_VOL_KEY, val); } catch {}
-                    }
-                  }}
-                  className="w-16 h-1 appearance-none cursor-pointer accent-red-600 bg-white/30 rounded"
-                />
-                <span className="font-mono text-[10px] text-white/80 w-6 text-right">
-                  {focusedStreamPeerId && focusedStreamPeerId !== 'main-video' ? focusedStreamVol : mainVideoVol}%
-                </span>
-              </div>
-
-              <div className="w-px h-4 bg-white/20" />
-
-              {/* Minimize / Exit Focused Stream View Button */}
-              {focusedStreamPeerId && (
-                <button
-                  onClick={handleBackToVideo}
-                  className="text-white/80 hover:text-white hover:text-red-400 transition-colors p-1 flex items-center space-x-1"
-                  title="Minimize Stream / Return to Grid View"
-                >
-                  <Minimize2 size={15} />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Minimize</span>
-                </button>
-              )}
-
-              {/* Fullscreen Button */}
-              <button
-                onClick={() => {
-                  const target = mainCanvasRef.current || playerRef.current;
-                  if (target) {
-                    if (document.fullscreenElement) {
-                      document.exitFullscreen().catch(() => {});
-                    } else {
-                      target.requestFullscreen().catch(() => {});
-                    }
-                  }
-                }}
-                className="text-white/80 hover:text-white transition-colors p-1"
-                title="Toggle Native OS Fullscreen"
-              >
-                <Maximize2 size={15} />
-              </button>
-            </div>
           </>
         )}
 
@@ -794,17 +629,17 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
           </div>
         </div>
 
-        {/* Left Floating Control Dock — Only visible when hovering near left edge of screen */}
+        {/* Floating Control Dock — Left edge on desktop, bottom floating capsule on mobile */}
         <div
-          className="fixed top-0 bottom-0 left-2 sm:left-4 z-50 flex items-center justify-start pointer-events-none"
+          className="fixed bottom-16 md:bottom-0 md:top-0 left-1/2 -translate-x-1/2 md:left-4 md:translate-x-0 z-50 flex items-center justify-center pointer-events-none transition-all duration-300"
           onMouseEnter={() => setIsNearLeftEdge(true)}
         >
           <div
-            className="pointer-events-auto transition-all duration-300 max-h-[88vh] flex flex-col justify-center origin-left scale-90 sm:scale-100"
+            className="pointer-events-auto transition-all duration-300 max-h-[88vh] flex flex-col justify-center origin-bottom md:origin-left scale-95 md:scale-100"
             style={{
-              opacity: isNearLeftEdge ? 1 : 0,
-              transform: `translateX(${isNearLeftEdge ? '0px' : '-24px'})`,
-              pointerEvents: isNearLeftEdge ? 'auto' : 'none',
+              opacity: showOverlays || isNearLeftEdge || activeDrawer ? 1 : 0,
+              transform: `translateY(${showOverlays || isNearLeftEdge || activeDrawer ? '0px' : '20px'})`,
+              pointerEvents: showOverlays || isNearLeftEdge || activeDrawer ? 'auto' : 'none',
             }}
           >
             <ControlDock
@@ -829,35 +664,38 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
         </div>
       </div>
 
-      {/* ── RIGHT DRAWER SIDEBAR (PERSISTENT & RESIZABLE — GLASSMORPHISM THEME) ── */}
+      {/* ── RIGHT DRAWER SIDEBAR / MOBILE BOTTOM SHEET ── */}
       <div
-        className={`h-full bg-black/85 backdrop-blur-2xl text-white z-40 flex flex-col border-l border-white/20 shadow-[0_0_50px_rgba(0,0,0,0.9)] ${
+        className={`fixed md:relative bottom-0 left-0 right-0 md:left-auto md:right-auto md:top-0 h-[65vh] md:h-full bg-[var(--card-bg)] text-[var(--text-primary)] z-40 flex flex-col rounded-t-3xl md:rounded-none border-t md:border-t-0 md:border-l border-[var(--border-color)] shadow-2xl ${
           isResizing ? 'transition-none' : 'transition-all duration-300'
-        } relative ${
-          activeDrawer ? '' : 'w-0 border-l-0 overflow-hidden'
+        } ${
+          activeDrawer ? 'block' : 'hidden md:flex md:w-0 md:border-l-0 overflow-hidden'
         }`}
-        style={{ width: activeDrawer ? drawerWidth : 0 }}
+        style={{ width: typeof window !== 'undefined' && window.innerWidth < 768 ? '100%' : (activeDrawer ? drawerWidth : 0) }}
       >
-        {/* Left Drag Resizing Handle */}
+        {/* Mobile Pull Handle Pill */}
+        <div className="w-12 h-1 bg-[var(--border-color)] rounded-full mx-auto my-1.5 md:hidden" />
+
+        {/* Left Drag Resizing Handle (Desktop Only) */}
         {activeDrawer && (
           <div
             onMouseDown={handleMouseDownResize}
-            className="absolute top-0 bottom-0 -left-1 w-2.5 cursor-col-resize hover:bg-red-600/60 transition-colors z-50 group flex items-center justify-center"
+            className="hidden md:flex absolute top-0 bottom-0 -left-1 w-2.5 cursor-col-resize hover:bg-red-600/60 transition-colors z-50 group items-center justify-center"
             title="Drag to resize sidebar"
           >
-            <div className="w-1 h-8 bg-white/30 group-hover:bg-red-600 rounded-full transition-colors shadow" />
+            <div className="w-1 h-8 bg-[var(--border-color)] group-hover:bg-red-600 rounded-full transition-colors shadow" />
           </div>
         )}
         {activeDrawer && (
           <>
             {/* Drawer Header Tabs */}
-            <div className="flex items-center border-b border-white/15 bg-black/60 shrink-0" style={{ height: 46 }}>
+            <div className="flex items-center border-b border-[var(--border-color)] bg-[var(--bg-secondary)] shrink-0" style={{ height: 46 }}>
               <button
                 onClick={() => setActiveDrawer('people')}
                 className={`flex-1 h-full flex items-center justify-center space-x-2 text-[11px] font-bold tracking-wider transition-all border-b-2 ${
                   activeDrawer === 'people'
-                    ? 'border-red-600 text-red-500 bg-white/5'
-                    : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
+                    ? 'border-red-600 text-red-600 bg-[var(--card-bg)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'
                 }`}
               >
                 <Users size={14} />
@@ -868,8 +706,8 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
                 onClick={() => { setActiveDrawer('chat'); setHasUnreadMessages(false); }}
                 className={`relative flex-1 h-full flex items-center justify-center space-x-2 text-[11px] font-bold tracking-wider transition-all border-b-2 ${
                   activeDrawer === 'chat'
-                    ? 'border-red-600 text-red-500 bg-white/5'
-                    : 'border-transparent text-white/60 hover:text-white hover:bg-white/5'
+                    ? 'border-red-600 text-red-600 bg-[var(--card-bg)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'
                 }`}
               >
                 <MessageSquare size={14} />
@@ -881,7 +719,7 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
 
               <button
                 onClick={() => setActiveDrawer(null)}
-                className="w-10 h-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                className="w-10 h-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition-colors"
                 title="Close Sidebar"
               >
                 <ChevronRight size={18} />
@@ -889,7 +727,7 @@ export default function WatchPartyRoom({ sessionData, videoData }) {
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 min-h-0 overflow-hidden bg-black/40">
+            <div className="flex-1 min-h-0 overflow-hidden bg-[var(--card-bg)]">
               {activeDrawer === 'people' && (
                 <div className="h-full p-3 flex flex-col min-h-0">
                   <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">

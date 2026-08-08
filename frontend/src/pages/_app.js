@@ -1,10 +1,13 @@
 import '../styles/globals.css';
 import { UserProvider } from '../lib/AuthContext';
+import { ThemeProvider } from '../lib/ThemeContext';
 
 export default function App({ Component, pageProps }) {
   return (
-    <UserProvider>
-      <Component {...pageProps} />
-    </UserProvider>
+    <ThemeProvider>
+      <UserProvider>
+        <Component {...pageProps} />
+      </UserProvider>
+    </ThemeProvider>
   );
 }

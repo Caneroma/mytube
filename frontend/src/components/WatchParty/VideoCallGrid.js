@@ -54,11 +54,11 @@ export default function VideoCallGrid({
 
   return (
     <div
-      className="w-full h-full flex flex-col bg-white overflow-hidden border border-gray-150"
-      style={{ borderRadius: 6 }}
+      className="w-full h-full flex flex-col bg-[var(--card-bg)] text-[var(--text-primary)] overflow-hidden border border-[var(--border-color)]"
+      style={{ borderRadius: 8 }}
     >
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 shrink-0">
-        <span className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] shrink-0">
+        <span className="text-[10px] font-bold text-[var(--text-secondary)] tracking-widest uppercase">
           Participants ({tiles.length})
         </span>
       </div>

@@ -133,3 +133,26 @@ export const updateChannel = async (req, res) => {
     res.status(500).json({ error: error.message || 'Failed to update channel' });
   }
 };
+
+export const updateThemePreference = async (req, res) => {
+  try {
+    const { theme_preference } = req.body;
+    if (!['auto', 'light', 'dark'].includes(theme_preference)) {
+      return res.status(400).json({ error: 'Invalid theme preference' });
+    }
+
+    const { data, error } = await supabase
+      .from('users')
+      .update({ theme_preference })
+      .eq('firebase_uid', req.firebaseUid)
+      .select()
+      .maybeSingle();
+
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    console.error('Update theme error:', error);
+    res.status(500).json({ error: error.message || 'Failed to update theme preference' });
+  }
+};
+

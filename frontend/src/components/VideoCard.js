@@ -13,8 +13,9 @@ export default function VideoCard({ video, layout = 'grid' }) {
     ? video.filepath
     : `${API}/${video.filepath}`;
 
-  const uploaderName = video.users?.channel_name || video.users?.name || video.uploader_name || 'Unknown Channel';
-  const uploaderAvatar = video.users?.avatar_url || video.uploader_avatar || '';
+  const userObj = Array.isArray(video.users) ? video.users[0] : video.users;
+  const uploaderName = userObj?.channel_name || userObj?.name || video.uploader_name || 'Unknown Channel';
+  const uploaderAvatar = userObj?.avatar_url || video.uploader_avatar || '';
 
   const viewCount = video.views || video.views_count || 0;
   const views = Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(viewCount);
@@ -33,7 +34,6 @@ export default function VideoCard({ video, layout = 'grid' }) {
           {thumbnailUrl ? (
             <img src={thumbnailUrl} alt={video.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
           ) : (
-            // Render 1st frame of video as thumbnail fallback using #t=0.5
             <video 
               src={`${videoUrl}#t=0.5`} 
               preload="metadata" 
@@ -43,14 +43,14 @@ export default function VideoCard({ video, layout = 'grid' }) {
           )}
         </div>
         <div className="flex flex-col min-w-0 flex-1">
-          <h3 className="text-base font-medium text-gray-900 line-clamp-2">{video.title}</h3>
-          <div className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+          <h3 className="text-base font-medium text-[var(--text-primary)] line-clamp-2">{video.title}</h3>
+          <div className="text-xs text-[var(--text-secondary)] mt-1 flex items-center gap-1">
             <span>{views} views</span>
             <span>•</span>
             <span>{timeAgo}</span>
           </div>
           <div className="flex items-center gap-2 mt-3">
-            <div className="w-6 h-6 rounded-full overflow-hidden bg-gray-200 shrink-0">
+            <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--bg-secondary)] shrink-0">
               {uploaderAvatar ? (
                 <img src={uploaderAvatar} alt={uploaderName} className="w-full h-full object-cover" />
               ) : (
@@ -59,10 +59,10 @@ export default function VideoCard({ video, layout = 'grid' }) {
                 </div>
               )}
             </div>
-            <span className="text-sm text-gray-600 truncate">{uploaderName}</span>
+            <span className="text-sm text-[var(--text-secondary)] truncate">{uploaderName}</span>
           </div>
           {video.description && (
-            <p className="text-xs text-gray-500 mt-2 line-clamp-2">{video.description}</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-2 line-clamp-2">{video.description}</p>
           )}
         </div>
       </Link>
@@ -76,7 +76,6 @@ export default function VideoCard({ video, layout = 'grid' }) {
         {thumbnailUrl ? (
           <img src={thumbnailUrl} alt={video.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
         ) : (
-          // Render 1st frame of video as thumbnail fallback
           <video 
             src={`${videoUrl}#t=0.5`} 
             preload="metadata" 
@@ -86,7 +85,7 @@ export default function VideoCard({ video, layout = 'grid' }) {
         )}
       </div>
       <div className="flex gap-3 pr-2">
-        <div className="w-9 h-9 rounded-full overflow-hidden bg-gray-200 shrink-0 mt-0.5">
+        <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--bg-secondary)] shrink-0 mt-0.5">
           {uploaderAvatar ? (
             <img src={uploaderAvatar} alt={uploaderName} className="w-full h-full object-cover" />
           ) : (
@@ -96,9 +95,9 @@ export default function VideoCard({ video, layout = 'grid' }) {
           )}
         </div>
         <div className="flex flex-col min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-gray-900 line-clamp-2 leading-tight">{video.title}</h3>
-          <span className="text-sm text-gray-500 mt-0.5 truncate hover:text-gray-800">{uploaderName}</span>
-          <div className="text-sm text-gray-500 flex items-center gap-1">
+          <h3 className="text-sm font-medium text-[var(--text-primary)] line-clamp-2 leading-tight">{video.title}</h3>
+          <span className="text-sm text-[var(--text-secondary)] mt-0.5 truncate hover:opacity-80">{uploaderName}</span>
+          <div className="text-sm text-[var(--text-secondary)] flex items-center gap-1">
             <span>{views} views</span>
             <span>•</span>
             <span>{timeAgo}</span>

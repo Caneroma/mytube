@@ -10,7 +10,7 @@ import { useUser } from '../../lib/AuthContext';
 export default function ChannelPage() {
   const router = useRouter();
   const { id } = router.query;
-  const { user } = useUser();
+  const { user, openAuthModal } = useUser();
   const [channelInfo, setChannelInfo] = useState(null);
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,11 +33,11 @@ export default function ChannelPage() {
   const fetchChannel = async () => {
     try {
       setLoading(true);
-      const res = await axiosInstance.get(`/api/users/${id}`);
-      setChannelInfo(res.data.channel);
+      const res = await axiosInstance.get(`/api/auth/channel/${id}`);
+      setChannelInfo(res.data.user || res.data);
       setVideos(res.data.videos || []);
-    } catch (error) {
-      console.error('Failed to fetch channel', error);
+    } catch (e) {
+      console.error('Failed to fetch channel', e);
     } finally {
       setLoading(false);
     }
@@ -46,7 +46,7 @@ export default function ChannelPage() {
   const fetchSubscribers = async () => {
     try {
       const res = await axiosInstance.get(`/api/subscriptions/count/${id}`);
-      setSubscribersCount(res.data.count || 0);
+      setSubscribersCount(res.data.subscribersCount || 0);
     } catch (e) {
       console.error('Failed to fetch subscriber count', e);
     }
@@ -62,7 +62,7 @@ export default function ChannelPage() {
   };
 
   const handleSubscribe = async () => {
-    if (!user) return alert('Please sign in to subscribe');
+    if (!user) return openAuthModal();
     if (user.id === id) return alert('You cannot subscribe to your own channel');
 
     try {
@@ -77,11 +77,11 @@ export default function ChannelPage() {
   const isOwner = user && user.id === id;
 
   if (loading) {
-    return <Layout><div className="p-8">Loading...</div></Layout>;
+    return <Layout><div className="p-8 text-[var(--text-secondary)]">Loading...</div></Layout>;
   }
 
   if (!channelInfo) {
-    return <Layout><div className="p-8 text-center text-gray-500">Channel not found.</div></Layout>;
+    return <Layout><div className="p-8 text-center text-[var(--text-secondary)]">Channel not found.</div></Layout>;
   }
 
   const formattedSubCount = Intl.NumberFormat('en-US', { notation: 'compact' }).format(subscribersCount);
@@ -93,12 +93,12 @@ export default function ChannelPage() {
       </Head>
       
       {/* Banner */}
-      <div className="w-full h-32 sm:h-48 bg-gradient-to-r from-gray-200 to-gray-300 rounded-2xl mb-6 mx-auto max-w-[2000px]"></div>
+      <div className="w-full h-32 sm:h-48 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl mb-6"></div>
 
-      <div className="max-w-[2000px] mx-auto px-4 sm:px-6">
+      <div className="w-full px-4 sm:px-6">
         {/* Channel Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 mb-8 pb-6 border-b">
-          <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden bg-gray-200 shrink-0">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 mb-8 pb-6 border-b border-[var(--border-color)]">
+          <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden bg-[var(--bg-secondary)] shrink-0">
             {channelInfo.avatar_url ? (
               <img src={channelInfo.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
@@ -109,8 +109,8 @@ export default function ChannelPage() {
           </div>
           
           <div className="flex-1 min-w-0">
-            <h1 className="text-3xl font-bold mb-1 truncate">{channelInfo.channel_name || channelInfo.name}</h1>
-            <div className="text-sm text-gray-600 mb-2 flex flex-wrap items-center gap-2">
+            <h1 className="text-3xl font-bold mb-1 truncate text-[var(--text-primary)]">{channelInfo.channel_name || channelInfo.name}</h1>
+            <div className="text-sm text-[var(--text-secondary)] mb-2 flex flex-wrap items-center gap-2">
               <span className="font-medium">@{channelInfo.name?.replace(/\s+/g, '').toLowerCase()}</span>
               <span>•</span>
               <span>{formattedSubCount} subscribers</span>
@@ -118,7 +118,7 @@ export default function ChannelPage() {
               <span>{videos.length} videos</span>
             </div>
             {channelInfo.channel_description && (
-              <p className="text-sm text-gray-600 max-w-2xl line-clamp-2">{channelInfo.channel_description}</p>
+              <p className="text-sm text-[var(--text-secondary)] max-w-2xl line-clamp-2">{channelInfo.channel_description}</p>
             )}
           </div>
 
@@ -126,7 +126,7 @@ export default function ChannelPage() {
             {isOwner ? (
               <button 
                 onClick={() => setEditDialogOpen(true)}
-                className="bg-gray-100 hover:bg-gray-200 text-gray-900 px-4 py-2 rounded-full font-medium whitespace-nowrap"
+                className="bg-[var(--bg-secondary)] hover:opacity-80 text-[var(--text-primary)] border border-[var(--border-color)] px-4 py-2 rounded-full font-medium whitespace-nowrap transition-colors"
               >
                 Customize channel
               </button>
@@ -135,8 +135,8 @@ export default function ChannelPage() {
                 onClick={handleSubscribe}
                 className={`px-5 py-2 rounded-full font-medium whitespace-nowrap transition-colors ${
                   isSubscribed 
-                    ? 'bg-gray-100 hover:bg-gray-200 text-gray-900' 
-                    : 'bg-black hover:bg-gray-800 text-white'
+                    ? 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border-color)]' 
+                    : 'bg-[var(--text-primary)] text-[var(--bg-primary)] hover:opacity-90'
                 }`}
               >
                 {isSubscribed ? 'Subscribed' : 'Subscribe'}
@@ -146,10 +146,10 @@ export default function ChannelPage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex gap-4 sm:gap-8 mb-6 font-medium text-gray-600 overflow-x-auto border-b">
-          <button className="border-b-2 border-black text-black pb-2 px-1 whitespace-nowrap">Videos</button>
-          <button className="pb-2 px-1 hover:text-gray-900 whitespace-nowrap">Playlists</button>
-          <button className="pb-2 px-1 hover:text-gray-900 whitespace-nowrap">About</button>
+        <div className="flex gap-4 sm:gap-8 mb-6 font-medium text-[var(--text-secondary)] overflow-x-auto border-b border-[var(--border-color)]">
+          <button className="border-b-2 border-[var(--text-primary)] text-[var(--text-primary)] pb-2 px-1 whitespace-nowrap font-semibold">Videos</button>
+          <button className="pb-2 px-1 hover:text-[var(--text-primary)] whitespace-nowrap transition-colors">Playlists</button>
+          <button className="pb-2 px-1 hover:text-[var(--text-primary)] whitespace-nowrap transition-colors">About</button>
         </div>
 
         {/* Video Grid */}

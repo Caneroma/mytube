@@ -4,15 +4,23 @@ import Head from 'next/head';
 import WatchPartyRoom from '../../components/WatchParty/WatchPartyRoom';
 import axiosInstance from '../../lib/axiosInstance';
 import Layout from '../../components/Layout';
+import { useUser } from '../../lib/AuthContext';
 
 export default function WatchPartyPage() {
   const router = useRouter();
   const { id } = router.query;
+  const { user, openAuthModal } = useUser();
 
   const [sessionData, setSessionData] = useState(null);
   const [videoData, setVideoData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!user) {
+      openAuthModal();
+    }
+  }, [user]);
 
   useEffect(() => {
     if (!id) return;

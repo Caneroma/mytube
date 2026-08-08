@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT,
   channel_name TEXT UNIQUE,
   channel_description TEXT,
+  theme_preference TEXT DEFAULT 'system',
+  subscription_plan TEXT DEFAULT 'free',
+  subscription_expires_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -80,7 +83,33 @@ CREATE TABLE IF NOT EXISTS watch_parties (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Subscription Transactions table (Phase 4)
+CREATE TABLE IF NOT EXISTS subscription_transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  plan TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  currency TEXT DEFAULT 'INR',
+  razorpay_order_id TEXT UNIQUE NOT NULL,
+  razorpay_payment_id TEXT,
+  razorpay_signature TEXT,
+  status TEXT DEFAULT 'pending',
+  invoice_number TEXT UNIQUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+-- Video Downloads table (Phase 5)
+CREATE TABLE IF NOT EXISTS video_downloads (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  video_id UUID REFERENCES videos(id) ON DELETE CASCADE,
+  downloaded_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Migrations (in case tables already exist in Supabase)
 ALTER TABLE comments ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES comments(id) ON DELETE CASCADE;
 ALTER TABLE comments ADD COLUMN IF NOT EXISTS hearted_by_owner BOOLEAN DEFAULT FALSE;
-
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme_preference TEXT DEFAULT 'system';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_plan TEXT DEFAULT 'free';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_expires_at TIMESTAMPTZ;

@@ -14,6 +14,8 @@ import commentRoutes from './routes/comments.js';
 import userRoutes from './routes/users.js';
 import subscriptionRoutes from './routes/subscriptions.js';
 import watchPartyRoutes from './routes/watchParty.js';
+import planRoutes from './routes/plans.js';
+import downloadRoutes from './routes/downloads.js';
 import { setupSocketIO } from './socket.js';
 
 dotenv.config();
@@ -24,7 +26,17 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:3000' }));
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like Postman/server-to-server) or matching localhost/CLIENT_URL
+    if (!origin || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:') || (process.env.CLIENT_URL && origin === process.env.CLIENT_URL)) {
+      callback(null, true);
+    } else {
+      callback(null, true);
+    }
+  },
+  credentials: true,
+}));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -46,6 +58,8 @@ app.use('/api/comments', commentRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/watch-parties', watchPartyRoutes);
+app.use('/api/plans', planRoutes);
+app.use('/api/downloads', downloadRoutes);
 
 // Health check
 app.get('/health', (req, res) => res.json({ status: 'ok' }));

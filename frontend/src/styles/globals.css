@@ -6,12 +6,32 @@
     --yt-black: #0f0f0f;
     --yt-gray: #606060;
     --yt-light-bg: #f9f9f9;
+
+    --bg-primary: #ffffff;
+    --bg-secondary: #f9f9f9;
+    --text-primary: #0f0f0f;
+    --text-secondary: #606060;
+    --border-color: #e5e7eb;
+    --card-bg: #ffffff;
+    --navbar-bg: #ffffff;
+    --sidebar-bg: #ffffff;
+  }
+
+  .dark {
+    --bg-primary: #0f0f0f;
+    --bg-secondary: #1a1a1a;
+    --text-primary: #ffffff;
+    --text-secondary: #aaaaaa;
+    --border-color: #2a2a2a;
+    --card-bg: #1a1a1a;
+    --navbar-bg: #000000;
+    --sidebar-bg: #0f0f0f;
   }
 
   body {
     font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    color: #0f0f0f;
-    background-color: #ffffff;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
     overflow-x: hidden;
   }
 }
@@ -25,11 +45,26 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cccccc;
+  background: var(--border-color);
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #999999;
+  background: var(--text-secondary);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-invoice, #printable-invoice * {
+    visibility: visible;
+  }
+  #printable-invoice {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
 }
 
 /* Line clamp helpers */

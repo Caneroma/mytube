@@ -33,35 +33,35 @@ export default function ChannelDialog({ isOpen, onClose, mode = 'create' }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4 transition-opacity">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
-          <h2 className="text-lg font-bold text-gray-900">{mode === 'create' ? 'Create Channel' : 'Edit Channel'}</h2>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-full transition-colors text-gray-500">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity">
+      <div className="bg-[var(--card-bg)] text-[var(--text-primary)] border border-[var(--border-color)] rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="px-6 py-4 border-b border-[var(--border-color)] flex justify-between items-center">
+          <h2 className="text-lg font-bold text-[var(--text-primary)]">{mode === 'create' ? 'Create Channel' : 'Edit Channel'}</h2>
+          <button onClick={onClose} className="p-1.5 hover:bg-[var(--bg-secondary)] rounded-full transition-colors text-[var(--text-secondary)]">
             <X className="w-5 h-5" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
-          {error && <div className="text-red-600 text-xs bg-red-50 border border-red-100 p-2.5 rounded-xl">{error}</div>}
+          {error && <div className="text-red-600 text-xs bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-2.5 rounded-xl">{error}</div>}
           
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Channel Name</label>
+            <label className="block text-sm font-semibold text-[var(--text-primary)] mb-1.5">Channel Name</label>
             <input
               type="text"
               required
               placeholder="e.g. Code with John"
-              className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all bg-gray-50/50"
+              className="w-full border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all placeholder:text-[var(--text-secondary)]"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Description (Optional)</label>
+            <label className="block text-sm font-semibold text-[var(--text-primary)] mb-1.5">Description (Optional)</label>
             <textarea
               rows={4}
               placeholder="Tell viewers about your channel..."
-              className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all bg-gray-50/50 resize-none"
+              className="w-full border border-[var(--border-color)] bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-all resize-none placeholder:text-[var(--text-secondary)]"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
@@ -71,7 +71,7 @@ export default function ChannelDialog({ isOpen, onClose, mode = 'create' }) {
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 text-gray-700 hover:bg-gray-100 rounded-full font-semibold text-sm transition-colors"
+              className="px-5 py-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-full font-semibold text-sm transition-colors"
             >
               Cancel
             </button>

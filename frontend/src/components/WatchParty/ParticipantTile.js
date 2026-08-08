@@ -200,15 +200,15 @@ export default function ParticipantTile({
       ) : (
         /* ── COMPACT MEMBER ROW ── */
         <div
-          className={`group w-full h-11 flex items-center justify-between px-3 bg-white border transition-all duration-200 ${
-            isMicSpeaking ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_15px_rgba(34,197,94,0.6)]' : 'border-gray-200'
+          className={`group w-full h-11 flex items-center justify-between px-3 bg-[var(--card-bg)] border transition-all duration-200 ${
+            isMicSpeaking ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_15px_rgba(34,197,94,0.6)]' : 'border-[var(--border-color)]'
           }`}
-          style={{ borderRadius: 6, ...speakingStyle }}
+          style={{ borderRadius: 8, ...speakingStyle }}
         >
           <div className="flex items-center space-x-2.5 min-w-0">
             <div
               className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-                isMicSpeaking ? 'bg-emerald-500 animate-ping' : 'bg-gray-300'
+                isMicSpeaking ? 'bg-emerald-500 animate-ping' : 'bg-[var(--border-color)]'
               }`}
             />
 
@@ -216,19 +216,19 @@ export default function ParticipantTile({
               <img
                 src={avatarUrl}
                 alt={name}
-                className="w-6 h-6 object-cover shrink-0 border border-gray-200"
-                style={{ borderRadius: 3 }}
+                className="w-6 h-6 object-cover shrink-0 border border-[var(--border-color)]"
+                style={{ borderRadius: 6 }}
               />
             ) : (
               <div
-                className="w-6 h-6 bg-gray-100 text-gray-700 font-bold text-[10px] flex items-center justify-center border border-gray-200 shrink-0"
-                style={{ borderRadius: 3 }}
+                className="w-6 h-6 bg-[var(--bg-secondary)] text-[var(--text-primary)] font-bold text-[10px] flex items-center justify-center border border-[var(--border-color)] shrink-0"
+                style={{ borderRadius: 6 }}
               >
                 {name.charAt(0).toUpperCase()}
               </div>
             )}
 
-            <span className="text-xs font-medium text-gray-800 truncate">{name}</span>
+            <span className="text-xs font-medium text-[var(--text-primary)] truncate">{name}</span>
             {isLocal && <span className="text-[10px] text-red-600 font-bold shrink-0">YOU</span>}
           </div>
 
@@ -236,10 +236,10 @@ export default function ParticipantTile({
             {!isLocal && (
               <button
                 onClick={toggleLocalMute}
-                className={`p-1 rounded transition-colors ${
+                className={`p-1 rounded-lg transition-colors ${
                   localMuted
                     ? 'bg-red-600 text-white'
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200'
+                    : 'bg-[var(--bg-secondary)] hover:bg-[var(--border-color)] text-[var(--text-primary)] border border-[var(--border-color)]'
                 }`}
                 title={localMuted ? 'Unmute Participant Audio' : 'Mute Participant Audio'}
               >

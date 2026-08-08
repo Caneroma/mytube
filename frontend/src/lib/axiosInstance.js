@@ -19,4 +19,15 @@ axiosInstance.interceptors.request.use(async (config) => {
   return config;
 });
 
+// Add response interceptor for network error logging
+axiosInstance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.code === 'ERR_NETWORK' || !error.response) {
+      console.warn('MyTube API Network Error: The backend server is offline or unreachable on', axiosInstance.defaults.baseURL);
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default axiosInstance;
